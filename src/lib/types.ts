@@ -54,6 +54,8 @@ export type Medication = {
   times: string[]; // "08:00"
   /** 0 = Sunday … 6 = Saturday. Empty means every day. */
   days: number[];
+  /** Set for monthly reminders: the day of the month (1-31). */
+  monthDay?: number;
   active: boolean;
   createdAt: string;
 };

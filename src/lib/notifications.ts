@@ -45,7 +45,13 @@ export async function scheduleMedication(med: Medication) {
       body: 'It’s time for your reminder. Open Qovra to check in.',
       data: { kind: 'medication', medicationId: med.id, time },
     };
-    if (med.days.length === 0 || med.days.length === 7) {
+    if (med.monthDay) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: `med-${med.id}-${time}-m`,
+        content,
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.MONTHLY, day: med.monthDay, hour, minute, channelId: 'reminders' },
+      });
+    } else if (med.days.length === 0 || med.days.length === 7) {
       await Notifications.scheduleNotificationAsync({
         identifier: `med-${med.id}-${time}`,
         content,

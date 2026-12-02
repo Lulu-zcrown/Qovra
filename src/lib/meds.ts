@@ -11,6 +11,7 @@ export function isScheduledOn(med: Medication, d: Date) {
   const day = new Date(d);
   day.setHours(23, 59, 59, 999);
   if (day < created) return false;
+  if (med.monthDay) return d.getDate() === Math.min(med.monthDay, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate());
   return med.days.length === 0 || med.days.includes(d.getDay());
 }
 
@@ -69,7 +70,7 @@ export function dayState(meds: Medication[], doses: DoseLog[], d: Date): 'done' 
 }
 
 export function daysLeft(med: Medication) {
-  const perDay = med.quantity * Math.max(1, med.times.length) * (med.days.length ? med.days.length / 7 : 1);
+  const perDay = med.quantity * Math.max(1, med.times.length) * (med.monthDay ? 1 / 30 : med.days.length ? med.days.length / 7 : 1);
   return perDay ? Math.floor(med.remaining / perDay) : Infinity;
 }
 

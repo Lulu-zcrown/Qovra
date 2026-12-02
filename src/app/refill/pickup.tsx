@@ -1,31 +1,35 @@
-import { Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Button, TextLink } from '@/components/Button';
-import { Badge, Card } from '@/components/Card';
-import { Header, Screen } from '@/components/Screen';
+import { BackLink, BigButton, Box, PageTitle, Pair, SoftButton } from '@/components/Flow';
+import { Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { pharmacies } from '@/data/catalog';
 import { nextOrderCode } from '@/lib/orders';
 import { uuid } from '@/lib/secure';
 import { useStore } from '@/lib/store';
-import { colors, radius } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 
+const PACKS = 2;
+
+// "PICK UP" (choose a pharmacy), "PICK UP-1" (confirm) and "PICK UP-2" (thank you).
 export default function PickupRequest() {
-  const { medId, packs } = useLocalSearchParams<{ medId: string; packs?: string }>();
+  const { meds, medId } = useLocalSearchParams<{ meds?: string; medId?: string }>();
   const { medications, orders, upsert } = useStore();
-  const med = medications.find((m) => m.id === medId);
-  const n = Number(packs ?? 2) || 2;
-  const [selected, setSelected] = useState<string | null>(null);
+  const ids = (meds ?? medId ?? '').split(',').filter(Boolean);
+  const chosen = medications.filter((m) => ids.includes(m.id));
+  const [selected, setSelected] = useState<string>(pharmacies[0].id);
   const [step, setStep] = useState<'choose' | 'confirm' | 'done'>('choose');
   const [busy, setBusy] = useState(false);
-  if (!med) return null;
-  const pharmacy = pharmacies.find((p) => p.id === selected);
+  const [noPicked, setNoPicked] = useState({ loc: false, delivery: false });
+  if (!chosen.length) return null;
+  const pharmacy = pharmacies.find((p) => p.id === selected) ?? pharmacies[0];
+  const medsLabel = chosen.map((m) => `${m.name} ${m.dose}`).join(', ');
 
   const submit = async () => {
-    if (!pharmacy) return;
     setBusy(true);
     const when = new Date();
     when.setDate(when.getDate() + pharmacy.dayOffset);
@@ -34,9 +38,9 @@ export default function PickupRequest() {
     await upsert('orders', {
       id: uuid(),
       code: nextOrderCode(orders),
-      medicationId: med.id,
-      medicationName: `${med.name} ${med.dose}`,
-      packs: n,
+      medicationId: chosen[0].id,
+      medicationName: medsLabel,
+      packs: PACKS,
       method: 'pickup',
       pharmacyId: pharmacy.id,
       address: pharmacy.address,
@@ -50,84 +54,118 @@ export default function PickupRequest() {
 
   if (step === 'done') {
     return (
-      <Screen scroll={false} contentStyle={{ justifyContent: 'center', alignItems: 'center' }} footer={<Button title="Back to logistics" onPress={() => router.replace('/delivery')} />}>
-        <View style={styles.doneIcon}>
-          <Ionicons name="checkmark" size={48} color={colors.white} />
+      <Screen scroll={false} footer={<BigButton title="THANK YOU." upper onPress={() => router.replace('/delivery')} />}>
+        <Text style={styles.expect}>WE WILL BE EXPECTING YOU!</Text>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Image source={require('@/assets/images/design/nurse.jpg')} style={styles.nurse} contentFit="contain" accessibilityLabel="Smiling nurse" />
         </View>
-        <Text variant="title" center style={{ marginTop: 24 }}>WE WILL BE EXPECTING YOU!</Text>
-        <Text variant="heading" center color={colors.accent} style={{ marginTop: 8 }}>THANK YOU.</Text>
-        <Text variant="body" center style={{ marginTop: 16 }}>
-          {pharmacy?.name} · {pharmacy?.slot}. Show your order code at the counter.
-        </Text>
       </Screen>
     );
   }
 
-  if (step === 'confirm' && pharmacy) {
+  if (step === 'confirm') {
     return (
-      <Screen footer={<Button title="DONE!" onPress={submit} loading={busy} />}>
-        <Header title="CONFIRM PICK UP" onBack={() => setStep('choose')} />
-        <Card style={{ gap: 14 }}>
-          <Row label="Pharmacy" value={pharmacy.name} />
-          <Row label="Medication" value={`${med.name} ${med.dose} · ${n} pack${n > 1 ? 's' : ''}`} />
-          <Row label="Location" value={pharmacy.address} />
-          <Row label="Pickup" value={pharmacy.slot.replace(',', ' ·')} />
-        </Card>
-        <Card style={{ marginTop: 16, gap: 12 }}>
-          <Text variant="bodyStrong">Would you want to change location of pick up?</Text>
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Button title="YES" variant="outline" compact style={{ flex: 1 }} onPress={() => setStep('choose')} />
-            <Button title="NO" compact style={{ flex: 1 }} onPress={submit} />
-          </View>
-        </Card>
-        <View style={{ marginTop: 20 }}>
-          <TextLink title="Would you want a Delivery?" onPress={() => router.replace({ pathname: '/refill/delivery', params: { medId: med.id, packs: String(n) } })} />
+      <Screen footer={<BigButton title="DONE!" upper onPress={submit} disabled={busy} />}>
+        <BackLink onPress={() => setStep('choose')} />
+        <PageTitle style={{ textTransform: 'uppercase' }}>Confirm Pick Up</PageTitle>
+        <Box style={styles.summary}>
+          <Pair label="Pharmacy" value={pharmacy.name} />
+          <Pair label="Medication" value={`${medsLabel} · ${PACKS} packs`} />
+          <Pair label="Location" value={pharmacy.address} />
+          <Pair label="Pickup" value={pharmacy.slot.replace(', ', ' · ').replace(/(\d) (am|pm)/, (_, d, ap) => `${d} ${ap.toUpperCase()}`)} />
+        </Box>
+        <Text style={styles.question}>Would you want to change location of pick up?</Text>
+        <View style={styles.yesNo}>
+          <SoftButton title="YES" onPress={() => setStep('choose')} style={styles.yn} />
+          <SoftButton title="NO" onPress={() => setNoPicked({ ...noPicked, loc: true })} style={[styles.yn, noPicked.loc && styles.ynOn]} />
+        </View>
+        <Text style={styles.question}>Would you want a Delivery?</Text>
+        <View style={styles.yesNo}>
+          <SoftButton
+            title="YES"
+            onPress={() => router.replace({ pathname: '/refill/delivery', params: { meds: chosen.map((m) => m.id).join(',') } })}
+            style={styles.yn}
+          />
+          <SoftButton title="NO" onPress={() => setNoPicked({ ...noPicked, delivery: true })} style={[styles.yn, noPicked.delivery && styles.ynOn]} />
         </View>
       </Screen>
     );
   }
 
   return (
-    <Screen footer={<Button title="CONFIRM PICK UP REQUEST" disabled={!selected} onPress={() => setStep('confirm')} />}>
-      <Header title="Pick Up Request" />
-      <Text variant="body" style={{ marginBottom: 16 }}>Choose where to collect {med.name} {med.dose}.</Text>
-      <View style={{ gap: 12 }}>
-        {pharmacies.map((p) => {
-          const on = selected === p.id;
-          return (
-            <Pressable key={p.id} onPress={() => setSelected(p.id)} style={[styles.pharmacy, on && styles.on]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-              <View style={styles.storeIcon}>
-                <Ionicons name="storefront-outline" size={22} color={colors.primary} />
+    <Screen footer={<BigButton title="CONFIRM PICK UP REQUEST" upper onPress={() => setStep('confirm')} />}>
+      <BackLink />
+      <PageTitle>Pick Up Request</PageTitle>
+      {pharmacies.map((p) => {
+        const on = selected === p.id;
+        return (
+          <View key={p.id}>
+            <Pressable
+              onPress={() => setSelected(p.id)}
+              style={[styles.card, on && styles.cardOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+            >
+              <View style={styles.pill}>
+                <MaterialCommunityIcons name="pill" size={22} color="#6B7A90" />
               </View>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text variant="label">{p.name}</Text>
-                <Text variant="small">{p.address}</Text>
-                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                  <Badge label="Available" tone="success" />
-                  <Text variant="small" color={colors.text}>{p.slot}</Text>
-                </View>
+              <View style={{ flex: 1, paddingTop: 10 }}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <Text style={styles.med} numberOfLines={1}>
+                  {medsLabel}
+                </Text>
               </View>
-              <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? colors.primary : colors.textSubtle} />
+              <View style={styles.chip}>
+                <Text style={styles.chipText}>Available</Text>
+              </View>
             </Pressable>
-          );
-        })}
-      </View>
+            <Text style={styles.slot}>{p.slot}</Text>
+          </View>
+        );
+      })}
     </Screen>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <View>
-      <Text variant="small">{label}</Text>
-      <Text variant="bodyStrong">{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  pharmacy: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  on: { borderColor: colors.accent, backgroundColor: colors.primaryTint },
-  storeIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  doneIcon: { width: 96, height: 96, borderRadius: 48, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    minHeight: 102,
+    backgroundColor: colors.white,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    paddingLeft: 16,
+    paddingRight: 15,
+    paddingTop: 17,
+    paddingBottom: 16,
+  },
+  cardOn: { borderWidth: 2, borderColor: colors.primary },
+  pill: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#DDE3E8',
+    backgroundColor: '#F7F9FA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    marginRight: 11,
+  },
+  name: { fontFamily: fonts.semibold, fontSize: 13.5, color: '#16363D' },
+  med: { fontFamily: fonts.regular, fontSize: 12, color: '#61777D', marginTop: 8 },
+  chip: { backgroundColor: '#E8F3F3', borderRadius: 10, paddingHorizontal: 15, paddingVertical: 7, marginLeft: 6 },
+  chipText: { fontFamily: fonts.regular, fontSize: 12, color: colors.primary },
+  slot: { fontFamily: fonts.regular, fontSize: 12, color: '#61777D', marginTop: 14, marginBottom: 20 },
+  summary: { paddingHorizontal: 21, paddingTop: 22, paddingBottom: 50 },
+  question: { fontFamily: fonts.regular, fontSize: 14, color: '#16363D', marginTop: 28, marginBottom: 14 },
+  yesNo: { flexDirection: 'row', gap: 13 },
+  yn: { flex: 1 },
+  ynOn: { borderColor: colors.primary, borderWidth: 1.5 },
+  expect: { fontFamily: fonts.semibold, fontSize: 24, lineHeight: 32, color: '#16363D', textAlign: 'center', marginTop: 110, paddingHorizontal: 20 },
+  nurse: { width: 180, height: 370 },
 });

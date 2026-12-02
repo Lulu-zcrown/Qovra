@@ -1,56 +1,78 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AvatarGrid } from '@/components/AvatarGrid';
-import { Button } from '@/components/Button';
-import { Card } from '@/components/Card';
-import { Header, Screen } from '@/components/Screen';
-import { Select } from '@/components/Select';
+import { BigButton } from '@/components/Flow';
+import { Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { useStore } from '@/lib/store';
-import { colors } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 
-const genders = ['Female', 'Male', 'Non-binary', 'Prefer to self-describe', 'Prefer not to say'];
+const options = [
+  { key: 'Male', image: require('@/assets/images/design/gender-male.png') },
+  { key: 'Female', image: require('@/assets/images/design/gender-female.png') },
+];
 
+// "Anonymous profile" frame: pick Male or Female, then go on to "Choose avatar".
 export default function AnonymousProfile() {
-  const { profile, updateProfile, signOut } = useStore();
-  const [gender, setGender] = useState<string>();
-  const [avatar, setAvatar] = useState(0);
+  const { profile, updateProfile } = useStore();
+  const [gender, setGender] = useState<string>(profile?.gender === 'Female' ? 'Female' : 'Male');
 
   return (
     <Screen
       footer={
-        <Button
-          title="Next"
-          disabled={!gender}
+        <BigButton
+          title="Choose your Avatar"
+          style={{ marginBottom: 22 }}
           onPress={async () => {
-            await updateProfile({ gender, avatar, name: profile?.alias ?? 'Anonymous' });
-            router.replace('/');
+            await updateProfile({ gender, name: profile?.alias ?? 'Anonymous' });
+            router.push('/onboarding/avatar');
           }}
         />
-      }>
-      <Header
-        onBack={async () => {
-          await signOut();
-          router.replace('/welcome');
-        }}
-      />
-      <View style={{ gap: 8, marginTop: 8, marginBottom: 24 }}>
-        <Text variant="title" style={{ fontSize: 24 }}>Anonymous Profile</Text>
-        <Text variant="body">
-          No name or email needed. Others will only ever see your ID and avatar.
-        </Text>
+      }
+    >
+      <Text style={styles.title}>Anonymous Profile</Text>
+      <Text style={styles.sub}>Please select your gender/ID</Text>
+      <View style={styles.row} accessibilityRole="radiogroup">
+        {options.map((o) => {
+          const on = gender === o.key;
+          return (
+            <Pressable
+              key={o.key}
+              onPress={() => setGender(o.key)}
+              style={[styles.card, on && styles.cardOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={o.key}
+            >
+              <Image source={o.image} style={styles.img} contentFit="contain" />
+              <Text style={[styles.label, on && { color: '#16363D' }]}>{o.key}</Text>
+            </Pressable>
+          );
+        })}
       </View>
-      <Card style={{ marginBottom: 24, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Text variant="small" style={{ flex: 1 }}>Your anonymous ID</Text>
-        <Text variant="heading" color={colors.primary}>{profile?.alias}</Text>
-      </Card>
-      <Select label="Please select your gender/ID" question="Gender / ID" options={genders} value={gender} onChange={setGender} />
-      <Text variant="label" style={{ marginTop: 24, marginBottom: 12 }}>
-        Choose your Avatar
-      </Text>
-      <AvatarGrid value={avatar} onChange={setAvatar} />
+      {profile?.alias ? <Text style={styles.alias}>Your anonymous ID is {profile.alias}. Others will only ever see this ID and your avatar.</Text> : null}
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  title: { fontFamily: fonts.bold, fontSize: 26, color: '#16363D', marginTop: 70 },
+  sub: { fontFamily: fonts.regular, fontSize: 14, color: '#61777D', marginTop: 34, marginBottom: 34 },
+  row: { flexDirection: 'row', gap: 16 },
+  card: {
+    flex: 1,
+    height: 188,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardOn: { borderWidth: 2, borderColor: colors.primary, backgroundColor: '#E7F2F3' },
+  img: { width: 80, height: 92 },
+  label: { fontFamily: fonts.semibold, fontSize: 14, color: '#61777D', marginTop: 22 },
+  alias: { fontFamily: fonts.regular, fontSize: 12, color: '#61777D', marginTop: 24, lineHeight: 18 },
+});

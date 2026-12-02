@@ -1,69 +1,94 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { Button, TextLink } from '@/components/Button';
-import { Card } from '@/components/Card';
-import { Field } from '@/components/Field';
-import { Header, Screen } from '@/components/Screen';
+import { BigButton, Box } from '@/components/Flow';
+import { Screen } from '@/components/Screen';
 import { InfoSheet } from '@/components/Sheet';
 import { Text } from '@/components/Text';
-import { deliveryAgent } from '@/data/catalog';
+import { deliveryAgent, pharmacies } from '@/data/catalog';
 import { longDate } from '@/lib/dates';
 import { statusLabel } from '@/lib/orders';
 import { useStore } from '@/lib/store';
-import { colors } from '@/theme/tokens';
+import { colors, fonts, shadow } from '@/theme/tokens';
 
+const ink = '#16363D';
+
+// "Delivery Summary" frame.
 export default function DeliverySummary() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { orders, upsert } = useStore();
   const order = orders.find((o) => o.id === id);
-  const [rating, setRating] = useState(order?.feedback?.rating ?? 0);
   const [text, setText] = useState(order?.feedback?.text ?? '');
   const [sent, setSent] = useState(false);
   if (!order) return null;
+  const pickup = order.method === 'pickup';
+  const pharmacy = pharmacies.find((p) => p.id === order.pharmacyId) ?? pharmacies[0];
 
   return (
     <Screen
       footer={
-        <View style={{ gap: 12 }}>
-          <Button
+        <View style={{ flexDirection: 'row', gap: 26, paddingHorizontal: 12 }}>
+          <BigButton
             title="Submit feedback"
-            disabled={!rating}
+            style={{ flex: 1.7 }}
             onPress={async () => {
-              await upsert('orders', { ...order, feedback: { rating, text: text.trim() } });
+              await upsert('orders', { ...order, feedback: { rating: order.feedback?.rating ?? 0, text: text.trim() } });
               setSent(true);
             }}
           />
-          <TextLink title="Exit" color={colors.textMuted} onPress={() => router.replace('/delivery')} />
-        </View>
-      }>
-      <Header title="Delivery Summary" />
-      <Card style={{ gap: 10 }}>
-        <Text variant="heading">Order ID · {order.code}</Text>
-        <Text variant="smallStrong" color={colors.textMuted}>MEDICATION(S)</Text>
-        <Text variant="bodyStrong">{order.medicationName} ({order.packs} PACK{order.packs > 1 ? 'S' : ''})</Text>
-        <Text variant="bodyStrong">STATUS : {statusLabel[order.status]}</Text>
-        {order.method === 'delivery' ? (
-          <Text variant="small">Delivery Agent: {deliveryAgent.name} · Contact: {deliveryAgent.phone}</Text>
-        ) : null}
-        <Text variant="small">
-          {order.method === 'delivery' ? 'Delivery' : 'Pick up'} Date: {longDate(new Date(order.deliveredAt ?? order.scheduledFor))}.
-        </Text>
-      </Card>
-
-      <Text variant="heading" style={{ marginTop: 24, marginBottom: 12 }}>
-        How was your {order.method === 'delivery' ? 'delivery' : 'pick up'} experience?
-      </Text>
-      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16 }} accessibilityRole="radiogroup">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <Pressable key={n} onPress={() => setRating(n)} accessibilityRole="radio" accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`} accessibilityState={{ selected: rating === n }} hitSlop={4}>
-            <Ionicons name={n <= rating ? 'star' : 'star-outline'} size={34} color={n <= rating ? '#F5B301' : colors.textSubtle} />
+          <Pressable style={styles.exit} onPress={() => router.replace('/delivery')} accessibilityRole="button">
+            <Text style={styles.exitText}>Exit</Text>
           </Pressable>
-        ))}
+        </View>
+      }
+    >
+      <View style={styles.head}>
+        <Pressable
+          onPress={() => router.replace('/delivery')}
+          accessibilityRole="button"
+          accessibilityLabel="Back to logistics"
+          hitSlop={10}
+          style={styles.backBtn}
+        >
+          <Ionicons name="chevron-back" size={22} color={ink} />
+        </Pressable>
+        <Text style={styles.title}>{pickup ? 'Pick Up Summary' : 'Delivery Summary'}</Text>
       </View>
-      <Field placeholder="Delivery was discreet and on time." value={text} onChangeText={setText} multiline />
+      <Box style={[styles.card, shadow.card]}>
+        <Text style={styles.strong}>Order ID · {order.code}</Text>
+        <Text style={[styles.label, { marginTop: 26 }]}>MEDICATION(S)</Text>
+        <Text style={[styles.strong, { marginTop: 10 }]}>
+          {order.medicationName} ({order.packs} PACK{order.packs > 1 ? 'S' : ''})
+        </Text>
+        <View style={styles.statusRow}>
+          <View style={styles.dot} />
+          <Text style={styles.strong}>STATUS : {statusLabel[order.status]}</Text>
+        </View>
+        {pickup ? (
+          <Text style={[styles.line, { marginTop: 26 }]}>Pharmacy: {pharmacy.name}</Text>
+        ) : (
+          <>
+            <Text style={[styles.line, { marginTop: 26 }]}>Delivery Agent: {deliveryAgent.name}</Text>
+            <Text style={[styles.line, { marginTop: 12 }]}>Contact: {deliveryAgent.phone}</Text>
+          </>
+        )}
+        <Text style={[styles.line, { marginTop: 26 }]}>
+          {pickup ? 'Pick up' : 'Delivery'} Date: {longDate(new Date(order.deliveredAt ?? order.scheduledFor))}.
+        </Text>
+      </Box>
+
+      <Text style={styles.question}>How was your {pickup ? 'pick up' : 'delivery'} experience?</Text>
+      <TextInput
+        value={text}
+        onChangeText={setText}
+        placeholder="Delivery was discreet and on time."
+        placeholderTextColor="#16363D"
+        multiline
+        style={styles.input}
+        accessibilityLabel={`How was your ${pickup ? 'pick up' : 'delivery'} experience?`}
+      />
       <InfoSheet
         visible={sent}
         onClose={() => setSent(false)}
@@ -78,3 +103,41 @@ export default function DeliverySummary() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', marginTop: 34, marginBottom: 24 },
+  backBtn: { width: 52, height: 44, justifyContent: 'center' },
+  title: { fontFamily: fonts.semibold, fontSize: 24, color: ink },
+  card: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 40 },
+  strong: { fontFamily: fonts.semibold, fontSize: 14, color: ink },
+  label: { fontFamily: fonts.regular, fontSize: 11, letterSpacing: 0.3, color: ink },
+  line: { fontFamily: fonts.regular, fontSize: 14, color: ink },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 28 },
+  dot: { width: 14, height: 14, borderRadius: 7, backgroundColor: '#5FB3C4' },
+  question: { fontFamily: fonts.semibold, fontSize: 16, color: ink, marginTop: 30, marginBottom: 28 },
+  input: {
+    minHeight: 118,
+    backgroundColor: colors.white,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    paddingHorizontal: 12,
+    paddingVertical: 48,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: ink,
+    textAlignVertical: 'center',
+    outlineStyle: 'none',
+  } as object,
+  exit: {
+    flex: 1,
+    height: 54,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exitText: { fontFamily: fonts.semibold, fontSize: 14, color: ink },
+});

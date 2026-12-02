@@ -1,42 +1,55 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ComponentRef, useRef, useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { Button } from '@/components/Button';
-import { Card } from '@/components/Card';
-import { Field } from '@/components/Field';
-import { Calendar, TimeField } from '@/components/Pickers';
-import { Header, Screen } from '@/components/Screen';
+import { BackLink, BigButton, Box, PageTitle, Pair } from '@/components/Flow';
+import { Calendar, Chip } from '@/components/Pickers';
+import { Screen } from '@/components/Screen';
 import { Sheet } from '@/components/Sheet';
 import { Text } from '@/components/Text';
-import { formatTime, mediumDate, slashDate } from '@/lib/dates';
+import { formatTime, mediumDate, pad, slashDate } from '@/lib/dates';
 import { nextOrderCode } from '@/lib/orders';
 import { uuid } from '@/lib/secure';
 import { useStore } from '@/lib/store';
-import { colors } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 
+const PACKS = 2;
+const slots = Array.from({ length: 19 }, (_, i) => `${pad(9 + Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`);
+
+// "REFILL-1" (details form) then "REFILL-2" (summary and confirm).
 export default function DeliveryRequest() {
-  const { medId, packs } = useLocalSearchParams<{ medId: string; packs?: string }>();
+  const { meds, medId } = useLocalSearchParams<{ meds?: string; medId?: string }>();
   const { medications, profile, orders, upsert, updateProfile } = useStore();
-  const med = medications.find((m) => m.id === medId);
-  const n = Number(packs ?? 2) || 2;
+  const ids = (meds ?? medId ?? '').split(',').filter(Boolean);
+  const chosen = medications.filter((m) => ids.includes(m.id));
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   const [date, setDate] = useState(tomorrow);
-  const [time, setTime] = useState('14:00');
+  const [time, setTime] = useState('12:00');
   const [address, setAddress] = useState(profile?.address ?? '');
   const [editing, setEditing] = useState(!profile?.address);
   const [error, setError] = useState<string>();
-  const [confirm, setConfirm] = useState(false);
-  const [track, setTrack] = useState<string | null>(null);
+  const [step, setStep] = useState<'form' | 'summary'>('form');
+  const [track, setTrack] = useState(true);
+  const [picker, setPicker] = useState<'date' | 'time' | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!med || !profile) return null;
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  if (!chosen.length || !profile) return null;
 
   const who = `${profile.alias} · ${profile.anonymous ? 'Anonymous' : profile.name.split(' ')[0]}`;
+  const medsLabel = chosen.map((m) => `${m.name} ${m.dose}`).join(', ');
+  const valid = address.trim().length >= 6;
+
+  const confirmAddress = async () => {
+    if (!valid) return setError('Enter the address we should deliver to.');
+    setEditing(false);
+    setError(undefined);
+    await updateProfile({ address: address.trim() });
+  };
 
   const proceed = () => {
-    if (address.trim().length < 6) return setError('Enter the address we should deliver to.');
-    setConfirm(true);
+    if (!valid) return setError('Enter the address we should deliver to.');
+    setStep('summary');
   };
 
   const submit = async () => {
@@ -48,9 +61,9 @@ export default function DeliveryRequest() {
     await upsert('orders', {
       id,
       code: nextOrderCode(orders),
-      medicationId: med.id,
-      medicationName: `${med.name} ${med.dose}`,
-      packs: n,
+      medicationId: chosen[0].id,
+      medicationName: medsLabel,
+      packs: PACKS,
       method: 'delivery',
       pharmacyId: 'lekki',
       address: address.trim(),
@@ -60,89 +73,147 @@ export default function DeliveryRequest() {
     });
     if (!profile.address) await updateProfile({ address: address.trim() });
     setBusy(false);
-    setConfirm(false);
-    setTrack(id);
+    router.replace(track ? { pathname: '/orders/[id]/track', params: { id } } : { pathname: '/orders/[id]', params: { id } });
   };
 
-  return (
-    <Screen footer={<Button title="Proceed" onPress={proceed} />}>
-      <Header title="Refill Request" />
-      <Card style={{ gap: 4, marginBottom: 20 }}>
-        <Text variant="small">Requested medication</Text>
-        <Text variant="heading">{med.name} {med.dose} · {n} pack{n > 1 ? 's' : ''}</Text>
-      </Card>
-
-      <Card style={styles.row}>
-        <View style={{ flex: 1 }}>
-          <Text variant="small">Nickname / ID</Text>
-          <Text variant="bodyStrong">{who}</Text>
-        </View>
-      </Card>
-
-      <View style={{ marginTop: 16 }}>
-        {editing ? (
-          <Field label="Delivery address" placeholder="12 Admiralty Way, Lekki, Lagos" value={address} onChangeText={(t) => { setAddress(t); setError(undefined); }} error={error} multiline />
-        ) : (
-          <Card style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text variant="small">Delivery address</Text>
-              <Text variant="bodyStrong">{address}</Text>
-            </View>
-            <Pressable onPress={() => setEditing(true)} accessibilityRole="button" hitSlop={8}>
-              <Text variant="label" color={colors.accent}>change</Text>
+  if (step === 'summary') {
+    return (
+      <Screen
+        footer={
+          <View style={{ gap: 20 }}>
+            <BigButton title="Confirm Delivery Request" onPress={submit} disabled={busy} />
+            <Pressable style={styles.trackRow} onPress={() => setTrack(!track)} accessibilityRole="switch" accessibilityState={{ checked: track }}>
+              <Text style={styles.trackText}>Do you want to track your{'\n'}Request?</Text>
+              <View style={[styles.trackDot, !track && styles.trackOff]} />
             </Pressable>
-          </Card>
-        )}
+          </View>
+        }
+      >
+        <BackLink onPress={() => setStep('form')} />
+        <PageTitle>Refill Request</PageTitle>
+        <Box style={styles.summary}>
+          <Pair label="Requested medication" value={`${medsLabel} · ${PACKS} packs`} />
+          <Pair label="Nickname / ID" value={who} />
+          <Pair label="Delivery address" value={address.trim()} />
+          <Pair label="Preferred delivery" value={`${mediumDate(date)} · ${formatTime(time)}`} />
+        </Box>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen footer={<BigButton title="Proceed" onPress={proceed} />}>
+      <BackLink fallback="/medications" />
+      <PageTitle>Refill Request</PageTitle>
+
+      <Box style={styles.field}>
+        <Text style={styles.fieldText}>{who}</Text>
+      </Box>
+      <Box style={[styles.field, { marginTop: 16 }, editing && { borderColor: colors.accent }, error && { borderColor: colors.danger }]}>
+        <TextInput
+          ref={input}
+          value={address}
+          editable={editing}
+          onChangeText={(t) => {
+            setAddress(t);
+            setError(undefined);
+          }}
+          placeholder="Enter your delivery address"
+          placeholderTextColor="#94A3B8"
+          style={[styles.fieldText, styles.input]}
+          accessibilityLabel="Delivery address"
+        />
+      </Box>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <View style={styles.links}>
+        <Pressable onPress={confirmAddress} accessibilityRole="button" hitSlop={8}>
+          <Text style={[styles.link, !editing && { color: colors.success }]}>{editing ? 'confirm' : 'confirmed ✓'}</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            setEditing(true);
+            setTimeout(() => input.current?.focus(), 50);
+          }}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Text style={styles.link}>change</Text>
+        </Pressable>
       </View>
 
-      <Text variant="label" style={{ marginTop: 24, marginBottom: 10 }}>Preferred delivery date</Text>
-      <Calendar value={date} onChange={setDate} minDate={new Date()} />
-      <View style={[styles.row, { marginTop: 16, justifyContent: 'space-between' }]}>
-        <View>
-          <Text variant="label">Preferred time</Text>
-          <Text variant="small">{slashDate(date)} · {formatTime(time)}</Text>
-        </View>
-        <TimeField value={time} onChange={setTime} label="Preferred delivery time" />
+      <View style={styles.when}>
+        <Pressable style={styles.whenBox} onPress={() => setPicker('date')} accessibilityRole="button" accessibilityLabel={`Delivery date ${mediumDate(date)}`}>
+          <Text style={styles.fieldText}>{slashDate(date)}</Text>
+        </Pressable>
+        <Pressable style={styles.whenBox} onPress={() => setPicker('time')} accessibilityRole="button" accessibilityLabel={`Delivery time ${formatTime(time)}`}>
+          <Text style={styles.fieldText}>{formatTime(time).replace(' ', '')}</Text>
+        </Pressable>
       </View>
-      <Text variant="small" style={{ marginTop: 12 }}>
-        Packages come in plain, unbranded packaging. Riders only see your ID, never your diagnosis.
-      </Text>
 
-      <Sheet visible={confirm} onClose={() => setConfirm(false)}>
-        <Text variant="title" style={{ marginBottom: 16 }}>Confirm Delivery Request</Text>
-        <View style={{ gap: 12 }}>
-          <Summary label="Requested medication" value={`${med.name} ${med.dose} · ${n} pack${n > 1 ? 's' : ''}`} />
-          <Summary label="Nickname / ID" value={who} />
-          <Summary label="Delivery address" value={address} />
-          <Summary label="Preferred delivery" value={`${mediumDate(date)} · ${formatTime(time)}`} />
-        </View>
-        <View style={{ gap: 12, marginTop: 24 }}>
-          <Button title="confirm" onPress={submit} loading={busy} />
-          <Button title="change" variant="ghost" onPress={() => setConfirm(false)} />
-        </View>
+      <Sheet visible={picker === 'date'} onClose={() => setPicker(null)}>
+        <Text style={styles.sheetTitle}>Preferred delivery date</Text>
+        <Calendar
+          value={date}
+          minDate={new Date()}
+          onChange={(d) => {
+            setDate(d);
+            setPicker(null);
+          }}
+        />
       </Sheet>
-
-      <Sheet visible={!!track} onClose={() => router.replace('/delivery')}>
-        <Text variant="title" style={{ marginBottom: 8 }}>Request sent ✅</Text>
-        <Text variant="body">Do you want to track your Request?</Text>
-        <View style={{ gap: 12, marginTop: 24 }}>
-          <Button title="Yes, track it" onPress={() => track && router.replace({ pathname: '/orders/[id]/track', params: { id: track } })} />
-          <Button title="Not now" variant="ghost" onPress={() => router.replace('/delivery')} />
+      <Sheet visible={picker === 'time'} onClose={() => setPicker(null)}>
+        <Text style={styles.sheetTitle}>Preferred delivery time</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {slots.map((s) => (
+            <Chip
+              key={s}
+              label={formatTime(s)}
+              active={s === time}
+              onPress={() => {
+                setTime(s);
+                setPicker(null);
+              }}
+            />
+          ))}
         </View>
       </Sheet>
     </Screen>
   );
 }
 
-function Summary({ label, value }: { label: string; value: string }) {
-  return (
-    <View>
-      <Text variant="small">{label}</Text>
-      <Text variant="bodyStrong">{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  field: { height: 56, justifyContent: 'center', paddingHorizontal: 16 },
+  fieldText: { fontFamily: fonts.regular, fontSize: 14, letterSpacing: 0.6, color: '#16363D' },
+  input: { height: 54, outlineStyle: 'none' } as object,
+  error: { fontFamily: fonts.regular, fontSize: 12, color: colors.danger, marginTop: 6 },
+  links: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 22, paddingHorizontal: 0 },
+  link: { fontFamily: fonts.regular, fontSize: 14, letterSpacing: 0.6, color: colors.primary },
+  when: { flexDirection: 'row', gap: 15, marginTop: 30 },
+  whenBox: {
+    flex: 1,
+    height: 56,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summary: { paddingHorizontal: 21, paddingTop: 22, paddingBottom: 2 },
+  trackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.white,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    paddingLeft: 16,
+    paddingRight: 52,
+    paddingVertical: 10,
+  },
+  trackText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: '#16363D' },
+  trackDot: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.accent },
+  trackOff: { backgroundColor: colors.white, borderWidth: 2, borderColor: '#C9D7D9' },
+  sheetTitle: { fontFamily: fonts.semibold, fontSize: 18, color: '#16363D', marginBottom: 14 },
 });

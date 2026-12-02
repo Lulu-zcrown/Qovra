@@ -1,24 +1,28 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/Button';
-import { Badge, Card } from '@/components/Card';
-import { RouteMap } from '@/components/RouteMap';
-import { Header, Screen } from '@/components/Screen';
+import { BigButton } from '@/components/Flow';
 import { Popup } from '@/components/Sheet';
 import { Text } from '@/components/Text';
 import { deliveryAgent } from '@/data/catalog';
 import { timeOf } from '@/lib/dates';
-import { handoverCode, liveStatus, statusLabel, statusTone } from '@/lib/orders';
+import { handoverCode, liveStatus } from '@/lib/orders';
 import { useStore } from '@/lib/store';
 import { useNow } from '@/lib/useNow';
-import { colors, radius } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 
+const ink = '#16363D';
+const driverPhoto = require('@/assets/images/design/driver.jpg');
+
+// "Track delivery" frames (iPhone 14 & 15 Pro - 1 and - 2) and the "Driver is here!" pop up.
 export default function Track() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { orders, backend, upsert } = useStore();
+  const insets = useSafeAreaInsets();
   const now = useNow(2000);
   const order = orders.find((o) => o.id === id);
   const [arrivedPopup, setArrivedPopup] = useState(false);
@@ -33,16 +37,9 @@ export default function Track() {
   }, [status]);
 
   if (!order) return null;
-
-  const age = (now - new Date(order.createdAt).getTime()) / 1000;
-  const progress =
-    status === 'arrived' || status === 'delivered'
-      ? 1
-      : status === 'in_transit'
-        ? backend
-          ? 0.6
-          : Math.min(0.95, 0.1 + ((age - 40) / 50) * 0.85)
-        : 0.02;
+  const arrived = status === 'arrived' || status === 'delivered';
+  const moving = status === 'in_transit' || arrived;
+  const confirmed = status !== 'pending';
 
   const confirmDelivery = async () => {
     await upsert('orders', { ...order, status: 'delivered', deliveredAt: new Date().toISOString() });
@@ -50,72 +47,120 @@ export default function Track() {
   };
 
   return (
-    <Screen footer={status === 'arrived' ? <Button title="Confirm Delivery" onPress={confirmDelivery} /> : undefined}>
-      <Header title="Track delivery" />
-      <RouteMap progress={progress} />
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={[styles.top, { paddingTop: insets.top + 40 }]}>
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/delivery'))}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={10}
+          style={styles.back}
+        >
+          <Ionicons name="chevron-back" size={28} color={colors.white} />
+        </Pressable>
+        <Text style={styles.topTitle}>Track delivery</Text>
+      </View>
 
-      {status === 'arrived' ? (
-        <Card style={{ marginTop: 16, gap: 14 }}>
-          <View style={styles.between}>
-            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-              <View style={styles.agent}>
-                <Ionicons name="person" size={22} color={colors.primary} />
-              </View>
-              <View>
-                <Text variant="label">{deliveryAgent.name}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Ionicons name="star" size={12} color="#F5B301" />
-                  <Text variant="small">{deliveryAgent.rating}</Text>
+      <Image
+        source={arrived ? require('@/assets/images/design/map-arrived.jpg') : require('@/assets/images/design/map-transit.jpg')}
+        style={{ flex: 1 }}
+        contentFit="cover"
+        contentPosition="top"
+        accessibilityLabel={moving ? 'Map showing the rider on the way to you' : 'Map of your delivery route'}
+      />
+
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
+        <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+          {arrived ? (
+            <>
+              <Text style={styles.here}>Driver is here!</Text>
+              <View style={styles.rule} />
+              <Text style={styles.correspond}>Code must correspond</Text>
+              <Text style={styles.code} accessibilityLabel={`Handover code ${handoverCode(order).split('').join(' ')}`}>
+                {handoverCode(order)}
+              </Text>
+              <View style={styles.driver}>
+                <Image source={driverPhoto} style={styles.driverPhoto} accessibilityLabel="Your rider" />
+                <View style={{ gap: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                    <Text style={styles.driverText}>{deliveryAgent.name}</Text>
+                    <Text style={styles.driverText}>{deliveryAgent.rating}</Text>
+                    <Ionicons name="star" size={14} color="#F5A623" style={{ marginLeft: -8 }} />
+                  </View>
+                  <Text style={styles.driverText}>{deliveryAgent.car.replace(' (', '(').replace('Red)', 'RED)')}</Text>
+                  <Text style={styles.driverText}>{deliveryAgent.plate}</Text>
                 </View>
               </View>
-            </View>
-            <Pressable onPress={() => Linking.openURL(`tel:${deliveryAgent.phone}`)} style={styles.call} accessibilityLabel="Call the rider">
-              <Ionicons name="call" size={18} color={colors.white} />
-            </Pressable>
-          </View>
-          <View style={styles.between}>
-            <Text variant="small">{deliveryAgent.car}</Text>
-            <Text variant="label">{deliveryAgent.plate}</Text>
-          </View>
-          <View style={styles.codeBox}>
-            <Text variant="heading" color={colors.success}>Driver is here!</Text>
-            <Text variant="small">Code must correspond</Text>
-            <Text style={styles.code}>{handoverCode(order)}</Text>
-            <Text variant="small" center>Ask the rider for their code. Only accept the package if it matches.</Text>
-          </View>
-        </Card>
-      ) : (
-        <Card style={{ marginTop: 16, gap: 10 }}>
-          <View style={styles.between}>
-            <Text variant="label">Order · {order.code}</Text>
-            <Badge label={statusLabel[status]} tone={statusTone[status]} />
-          </View>
-          <Text variant="bodyStrong">Expected time of delivery: {timeOf(new Date(order.scheduledFor))}</Text>
-          <Text variant="small">Delivery Agent: {deliveryAgent.name} · Contact: {deliveryAgent.phone}</Text>
-          <View style={styles.banner}>
-            <Ionicons name={status === 'in_transit' ? 'bicycle' : 'time-outline'} size={18} color={colors.primary} />
-            <Text variant="label" color={colors.primary} style={{ flex: 1 }}>
-              {status === 'in_transit' ? 'Rider is on his way. Stay alert!' : status === 'approved' ? 'Confirmed Request. Your package is being packed.' : 'Waiting for the pharmacy to confirm your request.'}
-            </Text>
-          </View>
-          {!backend && status !== 'in_transit' ? (
-            <Text variant="small">This preview moves your order along automatically over the next minute or so.</Text>
-          ) : null}
-        </Card>
-      )}
+              {status === 'arrived' ? <BigButton title="Confirm Delivery" onPress={confirmDelivery} style={{ marginTop: 22 }} /> : null}
+            </>
+          ) : (
+            <>
+              <Text style={styles.expected}>Expected time of delivery : {timeOf(new Date(order.scheduledFor)).toLowerCase()}</Text>
+              <Text style={[styles.agent, { marginTop: 18 }]}>Delivery Agent: {deliveryAgent.name.split(' ')[0].toLowerCase()}</Text>
+              <Text style={styles.agent}>Contact: {deliveryAgent.phone}</Text>
+              <View style={styles.timeline}>
+                <View style={styles.line} />
+                <Step on={confirmed} label={confirmed ? 'Confirmed Request' : 'Waiting for the pharmacy to confirm'} />
+                <Step on={moving} label={'Rider is on his way, Be\nAlert!'} gap={28} />
+                <Step on={arrived} label="" gap={36} />
+              </View>
+              {!backend && !moving ? <Text style={styles.note}>This preview moves your order along by itself over the next minute or so.</Text> : null}
+              <BigButton
+                title="Confirm Delivery"
+                onPress={confirmDelivery}
+                disabled={!moving}
+                style={{ marginTop: 14, borderWidth: 1, borderColor: '#94A3B8' }}
+              />
+            </>
+          )}
+        </ScrollView>
+      </View>
 
-      <Popup visible={arrivedPopup} onClose={() => setArrivedPopup(false)} title="Driver is here!">
-        <Text variant="body" center style={{ marginTop: 8 }}>Check the handover code before you accept the package.</Text>
-      </Popup>
-    </Screen>
+      <Popup
+        visible={arrivedPopup}
+        onClose={() => setArrivedPopup(false)}
+        title="Driver is here!"
+        image={<Image source={driverPhoto} style={styles.popupPhoto} accessibilityLabel="Your rider" />}
+      />
+    </View>
+  );
+}
+
+function Step({ on, label, gap = 0 }: { on: boolean; label: string; gap?: number }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9, marginTop: gap }}>
+      <View style={[styles.dot, { backgroundColor: on ? '#5FB3C4' : '#B8BCC2' }]} />
+      {label ? <Text style={styles.stepText}>{label}</Text> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  agent: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  call: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' },
-  codeBox: { backgroundColor: colors.successSoft, borderRadius: radius.lg, padding: 16, alignItems: 'center', gap: 4 },
-  code: { fontFamily: 'Inter_700Bold', fontSize: 32, letterSpacing: 8, color: colors.text, marginVertical: 4 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.primarySoft, borderRadius: radius.md, padding: 12 },
+  top: { backgroundColor: colors.primary, paddingBottom: 38, alignItems: 'center', justifyContent: 'center' },
+  back: { position: 'absolute', left: 16, bottom: 34 },
+  topTitle: { fontFamily: fonts.semibold, fontSize: 18, letterSpacing: 0.8, color: colors.white },
+  sheet: {
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    marginTop: -24,
+    paddingHorizontal: 24,
+    paddingTop: 26,
+    maxHeight: '58%',
+  },
+  expected: { fontFamily: fonts.regular, fontSize: 15, color: ink },
+  agent: { fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 19, color: ink },
+  timeline: { marginTop: 14, marginBottom: 6 },
+  line: { position: 'absolute', left: 7, top: 10, bottom: 8, width: 1, backgroundColor: '#B8BCC2' },
+  dot: { width: 15, height: 15, borderRadius: 8, marginTop: 1 },
+  stepText: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: ink },
+  note: { fontFamily: fonts.regular, fontSize: 11, color: '#61777D', marginTop: 6 },
+  here: { fontFamily: fonts.semibold, fontSize: 19, letterSpacing: 0.5, color: ink, textAlign: 'center' },
+  rule: { height: 1, backgroundColor: '#DDE7E8', marginTop: 20, marginBottom: 18 },
+  correspond: { fontFamily: fonts.regular, fontSize: 14, letterSpacing: 0.6, color: ink, textAlign: 'center' },
+  code: { fontFamily: fonts.bold, fontSize: 26, letterSpacing: 8, color: colors.primary, textAlign: 'center', marginTop: 8 },
+  driver: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 24 },
+  driverPhoto: { width: 56, height: 56, borderRadius: 28 },
+  driverText: { fontFamily: fonts.regular, fontSize: 12, letterSpacing: 0.4, color: ink },
+  popupPhoto: { width: 83, height: 83, borderRadius: 24, marginBottom: 20 },
 });

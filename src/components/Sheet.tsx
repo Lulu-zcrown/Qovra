@@ -76,17 +76,21 @@ export function Popup({
   title,
   actionLabel = 'Okay',
   children,
+  image,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   actionLabel?: string;
   children?: ReactNode;
+  /** Optional picture above the title, e.g. the driver's photo. */
+  image?: ReactNode;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.center}>
         <View style={styles.popup}>
+          {image}
           <Text variant="title" center>
             {title}
           </Text>

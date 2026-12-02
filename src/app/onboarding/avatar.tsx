@@ -28,7 +28,7 @@ export default function ChooseAvatar() {
       }>
       <Header
         onBack={
-          edit
+          edit || router.canGoBack()
             ? undefined
             : async () => {
                 await signOut();

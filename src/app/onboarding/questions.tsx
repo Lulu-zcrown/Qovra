@@ -33,9 +33,9 @@ const steps: { title: string; subtitle: string; questions: Q[] }[] = [
     title: 'Health Care and Support needs',
     subtitle: 'What features are you most interested in?',
     questions: [
-      { key: 'regularProvider', question: 'Do you have a regular care provider?', options: ['Yes', 'No', 'I’m looking for one'] },
+      { key: 'regularProvider', question: 'Do you have regular access to a HIV care provider?', options: ['Yes', 'No', 'I’m looking for one'] },
       { key: 'telehealth', question: 'Are you interested in telehealth consultations?', options: ['Yes', 'Maybe later', 'No'] },
-      { key: 'mentalHealth', question: 'Would you like mental health support?', options: ['Talking to a counsellor', 'Peer support groups', 'Self-help resources', 'Not right now'] },
+      { key: 'mentalHealth', question: 'Would you like access to mental health resources or counseling?', options: ['Talking to a counsellor', 'Peer support groups', 'Self-help resources', 'Not right now'] },
     ],
   },
   {

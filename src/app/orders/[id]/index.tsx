@@ -1,20 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Button } from '@/components/Button';
-import { Badge, Card } from '@/components/Card';
-import { Header, Screen } from '@/components/Screen';
+import { BigButton, Box } from '@/components/Flow';
+import { Screen } from '@/components/Screen';
 import { InfoSheet } from '@/components/Sheet';
 import { Text } from '@/components/Text';
 import { pharmacies, pharmacyContact } from '@/data/catalog';
 import { longDate, timeOf } from '@/lib/dates';
-import { liveStatus, statusLabel, statusTone } from '@/lib/orders';
+import { liveStatus, statusLabel } from '@/lib/orders';
 import { useStore } from '@/lib/store';
 import type { OrderStatus } from '@/lib/types';
 import { useNow } from '@/lib/useNow';
-import { colors } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 
 const steps: { key: OrderStatus[]; label: string }[] = [
   { key: ['pending'], label: 'Requested' },
@@ -38,7 +37,7 @@ export default function OrderDetails() {
   const location: Record<OrderStatus, string> = {
     pending: 'Preparing at pharmacy',
     approved: 'Packed at pharmacy',
-    in_transit: `${pharmacy.name.split('· ')[1]} hub (live)`,
+    in_transit: `${pharmacy.name.split('· ')[1].toLowerCase()} hub (real-time)`,
     arrived: 'At your location',
     delivered: 'Delivery complete',
     ready: `Ready at ${pharmacy.name}`,
@@ -46,67 +45,74 @@ export default function OrderDetails() {
     cancelled: 'Cancelled',
   };
 
+  const dot = ['in_transit', 'arrived'].includes(status)
+    ? '#0B6FD6'
+    : ['delivered', 'picked_up', 'ready'].includes(status)
+      ? '#5FB3C4'
+      : status === 'cancelled'
+        ? '#DC2626'
+        : '#F59E0B';
+  const footer =
+    status === 'in_transit' || status === 'arrived' ? (
+      <BigButton title="Track delivery" onPress={() => router.push({ pathname: '/orders/[id]/track', params: { id: order.id } })} />
+    ) : status === 'delivered' || status === 'picked_up' ? (
+      <BigButton title="View delivery summary" onPress={() => router.push({ pathname: '/orders/[id]/summary', params: { id: order.id } })} />
+    ) : status === 'ready' ? (
+      <BigButton title="I’ve picked it up" onPress={() => upsert('orders', { ...order, status: 'picked_up', deliveredAt: new Date().toISOString() })} />
+    ) : order.method === 'delivery' && status !== 'cancelled' ? (
+      <BigButton title="Track delivery" onPress={() => router.push({ pathname: '/orders/[id]/track', params: { id: order.id } })} />
+    ) : (
+      <BigButton title="Back to logistics" onPress={() => router.replace('/delivery')} />
+    );
+
   return (
-    <Screen
-      footer={
-        status === 'in_transit' || status === 'arrived' ? (
-          <Button title="Track delivery" onPress={() => router.push({ pathname: '/orders/[id]/track', params: { id: order.id } })} />
-        ) : status === 'delivered' || status === 'picked_up' ? (
-          <Button title="View delivery summary" onPress={() => router.push({ pathname: '/orders/[id]/summary', params: { id: order.id } })} />
-        ) : status === 'ready' ? (
-          <Button title="I’ve picked it up" onPress={() => upsert('orders', { ...order, status: 'picked_up', deliveredAt: new Date().toISOString() })} />
-        ) : (
-          <Button title="Back to logistics" variant="outline" onPress={() => router.replace('/delivery')} />
-        )
-      }>
-      <Header title="Order Details" />
-      <Card style={{ gap: 16 }}>
+    <Screen footer={footer}>
+      <View style={styles.head}>
+        <Pressable
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/delivery'))}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={10}
+          style={styles.backBtn}
+        >
+          <Ionicons name="chevron-back" size={22} color={ink} />
+        </Pressable>
+        <Text style={styles.title}>Order Details</Text>
+      </View>
+      <Box style={styles.card}>
+        <Text style={styles.strong}>Order ID · {order.code}</Text>
+        <Text style={styles.label}>MEDICATION(S)</Text>
+        <Text style={styles.strong}>
+          {order.medicationName} ({order.packs} PACK{order.packs > 1 ? 'S' : ''})
+        </Text>
+        <Text style={styles.line}>Requested · {longDate(new Date(order.createdAt))}</Text>
+        {order.approvedAt || stepIndex >= 1 ? <Text style={styles.line}>Approved · {longDate(new Date(order.approvedAt ?? order.createdAt))}</Text> : null}
+        <Text style={styles.label}>PHARMACY</Text>
+        <Text style={styles.strong}>{pharmacy.name}</Text>
+        <Text style={styles.line}>Contact: {pharmacyContact}</Text>
+        <Text style={styles.line}>
+          {order.method === 'delivery' ? 'Delivery' : 'Pick up'} Date: {longDate(scheduled)}.
+        </Text>
+      </Box>
+      <Box style={styles.status}>
         <View style={styles.between}>
-          <Text variant="heading">Order ID · {order.code}</Text>
-          <Badge label={statusLabel[status]} tone={statusTone[status]} />
+          <Text style={styles.statusLabel}>STATUS</Text>
+          <View style={[styles.dot, { backgroundColor: dot }]} />
         </View>
-
-        {status !== 'cancelled' ? (
-          <View style={styles.progress}>
-            {steps.map((s, i) => (
-              <View key={s.label} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-                <View style={[styles.stepDot, i <= stepIndex && styles.stepOn]}>
-                  {i <= stepIndex ? <Ionicons name="checkmark" size={12} color={colors.white} /> : null}
-                </View>
-                <Text style={{ fontSize: 10 }} color={i <= stepIndex ? colors.text : colors.textSubtle} center>{s.label}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        <Section title="MEDICATION(S)">
-          <Text variant="bodyStrong">{order.medicationName} ({order.packs} PACK{order.packs > 1 ? 'S' : ''})</Text>
-          <Text variant="small">Requested · {longDate(new Date(order.createdAt))}</Text>
-          {order.approvedAt || stepIndex >= 1 ? (
-            <Text variant="small">Approved · {longDate(new Date(order.approvedAt ?? order.createdAt))}</Text>
-          ) : null}
-        </Section>
-        <Section title="PHARMACY">
-          <Text variant="bodyStrong">{pharmacy.name}</Text>
-          <Text variant="small">Contact: {pharmacyContact}</Text>
-          <Text variant="small">
-            {order.method === 'delivery' ? 'Delivery' : 'Pick up'} date: {longDate(scheduled)}.
-          </Text>
-        </Section>
-        <Section title="STATUS">
-          <Text variant="bodyStrong">{statusLabel[status]}</Text>
-          <Text variant="small">LOCATION: {location[status]}</Text>
-          <Text variant="small">
-            {status === 'delivered' || status === 'picked_up'
-              ? `DELIVERED: ${longDate(new Date(order.deliveredAt ?? order.scheduledFor))}`
-              : status === 'pending'
-                ? 'DELIVERY TIME: Awaiting confirmation'
-                : `${order.method === 'delivery' ? 'DELIVERY' : 'PICK UP'} TIME: ${timeOf(scheduled)}`}
-          </Text>
-        </Section>
-      </Card>
+        <Text style={styles.statusValue}>{statusLabel[status]}</Text>
+        <Text style={styles.small}>LOCATION: {location[status]}</Text>
+        <Text style={styles.small}>
+          {status === 'delivered' || status === 'picked_up'
+            ? `DELIVERED: ${longDate(new Date(order.deliveredAt ?? order.scheduledFor))}`
+            : status === 'pending'
+              ? 'DELIVERY TIME: Awaiting confirmation'
+              : `${order.method === 'delivery' ? 'DELIVERY' : 'PICK UP'} TIME: ${timeOf(scheduled).replace(' ', '')} (real-time)`}
+        </Text>
+      </Box>
       {status === 'pending' ? (
-        <Button title="Cancel request" variant="danger" style={{ marginTop: 16 }} onPress={() => setCancel(true)} />
+        <Pressable onPress={() => setCancel(true)} accessibilityRole="button" style={{ alignSelf: 'center', marginTop: 20 }} hitSlop={8}>
+          <Text style={styles.cancel}>Cancel request</Text>
+        </Pressable>
       ) : null}
       <InfoSheet
         visible={cancel}
@@ -125,18 +131,21 @@ export default function OrderDetails() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: 4, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 14 }}>
-      <Text variant="smallStrong" color={colors.textMuted}>{title}</Text>
-      {children}
-    </View>
-  );
-}
+const ink = '#16363D';
 
 const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', marginTop: 34, marginBottom: 24 },
+  backBtn: { width: 52, height: 44, justifyContent: 'center' },
+  title: { fontFamily: fonts.semibold, fontSize: 24, color: ink },
+  card: { paddingHorizontal: 21, paddingTop: 20, paddingBottom: 20, gap: 14 },
+  strong: { fontFamily: fonts.semibold, fontSize: 14, color: ink },
+  label: { fontFamily: fonts.medium, fontSize: 11, letterSpacing: 0.4, color: '#61777D' },
+  line: { fontFamily: fonts.regular, fontSize: 14, color: ink },
+  status: { marginTop: 21, paddingHorizontal: 21, paddingTop: 20, paddingBottom: 22, gap: 12 },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  progress: { flexDirection: 'row' },
-  stepDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
-  stepOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  dot: { width: 10, height: 10, borderRadius: 5, marginRight: 8 },
+  statusLabel: { fontFamily: fonts.regular, fontSize: 12, letterSpacing: 0.3, color: ink },
+  statusValue: { fontFamily: fonts.semibold, fontSize: 18, color: colors.primary },
+  small: { fontFamily: fonts.regular, fontSize: 11, color: ink },
+  cancel: { fontFamily: fonts.medium, fontSize: 13, color: colors.danger },
 });
