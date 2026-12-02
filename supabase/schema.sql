@@ -98,3 +98,20 @@ begin
     execute format('drop trigger if exists touch_%1$s on public.%1$I; create trigger touch_%1$s before update on public.%1$I for each row execute function public.touch_updated_at();', t);
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Website sign-up requests (landing page "Get a secure sign up link" form).
+-- Anyone may add their email; nobody can read the list through the API.
+-- View it in the Supabase Table Editor.
+-- ---------------------------------------------------------------------------
+create table if not exists public.signup_requests (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique check (char_length(email) between 5 and 254 and email like '%_@_%._%'),
+  role text check (char_length(role) <= 60),
+  source text check (char_length(source) <= 30),
+  created_at timestamptz not null default now()
+);
+alter table public.signup_requests enable row level security;
+drop policy if exists "Anyone can request a sign-up link" on public.signup_requests;
+create policy "Anyone can request a sign-up link" on public.signup_requests
+  for insert to anon, authenticated with check (true);
