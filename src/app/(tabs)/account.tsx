@@ -1,9 +1,9 @@
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { Avatar } from '@/components/AvatarGrid';
-import { Card, ListRow } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { InfoSheet, Sheet } from '@/components/Sheet';
 import { TAB_BAR_SPACE } from '@/components/TabBar';
@@ -11,7 +11,18 @@ import { Text } from '@/components/Text';
 import { Button } from '@/components/Button';
 import { adherence, applyReminderPreference } from '@/lib/meds';
 import { useStore } from '@/lib/store';
-import { colors } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
+
+const bg = '#FBF6F9';
+
+function Row({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={styles.row}>
+      <Text style={styles.rowText}>{label}</Text>
+      <Ionicons name="chevron-forward" size={16} color="#111" />
+    </Pressable>
+  );
+}
 
 type SheetKey = null | 'medical' | 'subscription' | 'notifications' | 'language' | 'security' | 'support' | 'legal' | 'logout';
 
@@ -34,34 +45,42 @@ export default function Account() {
   const prefs = profile.notificationPrefs;
 
   return (
-    <Screen bottomInset={TAB_BAR_SPACE}>
-      <Pressable onPress={() => router.push('/home')} accessibilityRole="link">
-        <Text variant="small" color={colors.textMuted}>‹ Home</Text>
+    <Screen bottomInset={TAB_BAR_SPACE} background={bg}>
+      <Pressable onPress={() => router.push('/home')} accessibilityRole="link" style={{ marginTop: 8, alignSelf: 'flex-start' }}>
+        <Text style={styles.home}>‹ Home</Text>
       </Pressable>
-      <Text variant="heading" style={{ marginTop: 8, marginBottom: 16 }}>Profile</Text>
+      <Text style={styles.title}>Profile</Text>
 
-      <Card style={styles.profile} onPress={() => router.push('/profile/edit')} accessibilityLabel="Edit profile">
-        <Avatar index={Math.max(0, profile.avatar)} size={64} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="heading">{profile.anonymous ? profile.alias : profile.name}</Text>
-          <Text variant="small">{profile.anonymous ? 'Anonymous account' : profile.email ?? profile.phone ?? ''}</Text>
-          <Text variant="smallStrong" color={colors.accent} style={{ marginTop: 4 }}>Edit profile</Text>
+      <View style={styles.profile}>
+        <View style={{ flex: 1 }}>
+          <Avatar index={Math.max(0, profile.avatar)} size={40} />
+          <Text style={styles.name}>{profile.anonymous ? profile.alias : profile.name.split(' ')[0]}</Text>
+          <Text style={styles.email}>{profile.anonymous ? 'Anonymous account' : (profile.email ?? profile.phone ?? '')}</Text>
         </View>
-      </Card>
+        <Pressable
+          onPress={() => router.push('/profile/edit')}
+          accessibilityRole="button"
+          accessibilityLabel="Edit profile"
+          hitSlop={10}
+          style={{ marginTop: 18 }}
+        >
+          <MaterialCommunityIcons name="square-edit-outline" size={24} color="#111" />
+        </Pressable>
+      </View>
 
-      <Card style={styles.group}>
-        <ListRow icon="medkit-outline" label="Medical Information" onPress={() => setOpen('medical')} />
-        <ListRow icon="card-outline" label="Subscription & payment" onPress={() => setOpen('subscription')} />
-        <ListRow icon="notifications-outline" label="Notification Preferences" onPress={() => setOpen('notifications')} last />
-      </Card>
-      <Card style={styles.group}>
-        <ListRow icon="language-outline" label="Language Preference" value="English" onPress={() => setOpen('language')} />
-        <ListRow icon="shield-checkmark-outline" label="Privacy & Security" onPress={() => setOpen('security')} />
-        <ListRow icon="chatbox-ellipses-outline" label="Support & Feedback" onPress={() => setOpen('support')} last />
-      </Card>
-      <Card style={styles.group}>
-        <ListRow icon="document-text-outline" label="Legal & Terms" onPress={() => setOpen('legal')} last />
-      </Card>
+      <View style={styles.group}>
+        <Row label="Medical Information" onPress={() => setOpen('medical')} />
+        <Row label="Subscription & payment" onPress={() => setOpen('subscription')} />
+        <Row label="Notification Preferences" onPress={() => setOpen('notifications')} />
+      </View>
+      <View style={styles.group}>
+        <Row label="Language Preference" onPress={() => setOpen('language')} />
+        <Row label="Privacy & Security" onPress={() => setOpen('security')} />
+        <Row label="Support & Feedback" onPress={() => setOpen('support')} />
+      </View>
+      <Pressable onPress={() => setOpen('legal')} accessibilityRole="button" style={styles.legal}>
+        <Text style={styles.rowText}>Legal & Terms</Text>
+      </Pressable>
       {!backend && medications.length === 0 ? (
         <Button
           title="Add sample data for a demo"
@@ -70,12 +89,13 @@ export default function Account() {
             await store.loadSampleData();
             Alert.alert('Sample data added', 'Medications, orders, an appointment and messages from the design are now in the app.');
           }}
-          style={{ marginBottom: 16 }}
+          style={{ marginTop: 16 }}
         />
       ) : null}
-      <Card style={styles.group}>
-        <ListRow icon="log-out-outline" label="LOG OUT" danger onPress={() => setOpen('logout')} last />
-      </Card>
+      <Pressable onPress={() => setOpen('logout')} accessibilityRole="button" accessibilityLabel="Log out" style={styles.logout}>
+        <Text style={styles.logoutText}>LOG OUT</Text>
+        <Ionicons name="power" size={24} color="#B5454F" />
+      </Pressable>
 
       <InfoSheet
         visible={open === 'medical'}
@@ -101,7 +121,9 @@ export default function Account() {
         body="Qovra is free while we’re in early access. No payment details are needed."
       />
       <Sheet visible={open === 'notifications'} onClose={close}>
-        <Text variant="title" style={{ marginBottom: 16 }}>Notification preferences</Text>
+        <Text variant="title" style={{ marginBottom: 16 }}>
+          Notification preferences
+        </Text>
         {(
           [
             ['medication', 'Daily medication reminder'],
@@ -110,7 +132,9 @@ export default function Account() {
           ] as const
         ).map(([key, label]) => (
           <View key={key} style={styles.switchRow}>
-            <Text variant="bodyStrong" style={{ flex: 1 }}>{label}</Text>
+            <Text variant="bodyStrong" style={{ flex: 1 }}>
+              {label}
+            </Text>
             <Switch
               value={prefs[key]}
               onValueChange={(v) => {
@@ -125,7 +149,14 @@ export default function Account() {
         <Text variant="small" style={{ marginTop: 12 }}>
           Reminders never show medicine names on your lock screen.
         </Text>
-        <Button title="Manage reminders" style={{ marginTop: 20 }} onPress={() => { close(); router.push('/medications/add-reminder'); }} />
+        <Button
+          title="Manage reminders"
+          style={{ marginTop: 20 }}
+          onPress={() => {
+            close();
+            router.push('/medications/add-reminder');
+          }}
+        />
       </Sheet>
       <InfoSheet
         visible={open === 'language'}
@@ -140,7 +171,10 @@ export default function Account() {
         title="Privacy & security"
         body={`Your app is protected with your PIN and locks itself after a minute in the background. Community spaces only show your ID (${profile.alias}). Optional data sharing is ${profile.answers.dataSharing?.startsWith('Yes') ? 'on' : 'off'}.`}
         actionLabel="Change my PIN"
-        onAction={() => { close(); router.push('/onboarding/pin'); }}
+        onAction={() => {
+          close();
+          router.push('/onboarding/pin');
+        }}
         secondaryLabel="Done"
       />
       <InfoSheet
@@ -149,7 +183,10 @@ export default function Account() {
         title="Support & feedback"
         body="For a medication or care question, contact your care team through confidential messaging."
         actionLabel="Message your care team"
-        onAction={() => { close(); router.push('/telehealth/chat'); }}
+        onAction={() => {
+          close();
+          router.push('/telehealth/chat');
+        }}
       />
       <InfoSheet
         visible={open === 'legal'}
@@ -181,7 +218,26 @@ export default function Account() {
 }
 
 const styles = StyleSheet.create({
-  profile: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20 },
-  group: { paddingVertical: 4, marginBottom: 16 },
+  home: { fontFamily: fonts.semibold, fontSize: 12, color: colors.primary },
+  title: { fontFamily: fonts.medium, fontSize: 14, color: '#111', marginBottom: 12 },
+  profile: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderWidth: 1,
+    borderColor: '#EDE4EA',
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 34,
+    marginBottom: 36,
+  },
+  name: { fontFamily: fonts.medium, fontSize: 16, color: '#111', marginTop: 8 },
+  email: { fontFamily: fonts.regular, fontSize: 10, color: '#111', marginTop: 8 },
+  group: { borderWidth: 1, borderColor: '#E7DEE4', borderRadius: 10, paddingVertical: 4, marginBottom: 36 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 24, height: 58 },
+  rowText: { fontFamily: fonts.medium, fontSize: 13, color: '#111' },
+  legal: { paddingHorizontal: 22, height: 40, justifyContent: 'center' },
+  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 22, paddingRight: 16, height: 56, marginTop: 20 },
+  logoutText: { fontFamily: fonts.semibold, fontSize: 16, color: '#B5454F' },
   switchRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
 });

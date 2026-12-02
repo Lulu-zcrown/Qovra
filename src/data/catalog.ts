@@ -104,11 +104,12 @@ export const supportGroups = [
 ];
 
 export const moods: { key: MoodKey; emoji: string; label: string }[] = [
-  { key: 'great', emoji: '😄', label: 'Great' },
-  { key: 'good', emoji: '🙂', label: 'Good' },
-  { key: 'okay', emoji: '😐', label: 'Okay' },
-  { key: 'low', emoji: '😔', label: 'Low' },
-  { key: 'bad', emoji: '😢', label: 'Bad' },
+  // Order, labels and emoji from the "Mood Tracker" frame.
+  { key: 'good', emoji: '🙂', label: 'Happy' },
+  { key: 'great', emoji: '😊', label: 'Excited' },
+  { key: 'okay', emoji: '😐', label: 'Neutral' },
+  { key: 'low', emoji: '☹️', label: 'Sad' },
+  { key: 'bad', emoji: '😡', label: 'Angry' },
 ];
 
 export type Resource = { slug: string; title: string; body: string };

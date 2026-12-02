@@ -1,56 +1,68 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
-import { Badge, Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { TAB_BAR_SPACE } from '@/components/TabBar';
 import { Text } from '@/components/Text';
 import { mediumDate } from '@/lib/dates';
 import { needsRefill } from '@/lib/meds';
-import { isOpen, liveStatus, statusLabel, statusTone } from '@/lib/orders';
+import { liveStatus, statusLabel } from '@/lib/orders';
 import { useStore } from '@/lib/store';
-import type { Order } from '@/lib/types';
+import type { Order, OrderStatus } from '@/lib/types';
 import { useNow } from '@/lib/useNow';
-import { colors } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
+
+const ink = '#16363D';
+const grey = '#61777D';
+
+// Order groups and dot colours from the "OVERVIEW AND LOGISTICS SCREEN" frame.
+const groups: { title: string; statuses: OrderStatus[]; dot: string }[] = [
+  { title: 'Pending Delivery', statuses: ['pending', 'approved', 'ready'], dot: '#F59E0B' },
+  { title: 'In transit', statuses: ['in_transit', 'arrived'], dot: '#0B6FD6' },
+  { title: 'Delivered', statuses: ['delivered', 'picked_up'], dot: '#5FB3C4' },
+  { title: 'Cancelled', statuses: ['cancelled'], dot: '#DC2626' },
+];
 
 export default function Delivery() {
   const { orders, medications, backend } = useStore();
   const now = useNow();
   const sorted = [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const open = sorted.filter((o) => isOpen(liveStatus(o, backend, now)));
-  const past = sorted.filter((o) => !isOpen(liveStatus(o, backend, now)));
   const low = medications.find(needsRefill) ?? medications[0];
+  const requestRefill = () => (low ? router.push({ pathname: '/refill/[medId]', params: { medId: low.id } }) : router.push('/medications/add'));
 
-  const OrderCard = ({ o, highlight }: { o: Order; highlight?: boolean }) => {
+  const OrderCard = ({ o, dot }: { o: Order; dot: string }) => {
     const status = liveStatus(o, backend, now);
     return (
-      <Card
-        style={[{ gap: 8 }, highlight && { borderColor: colors.accent }]}
+      <Pressable
+        style={styles.card}
         onPress={() => router.push({ pathname: '/orders/[id]', params: { id: o.id } })}
-        accessibilityLabel={`Order ${o.code}, ${statusLabel[status]}`}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text variant="label">Order · {o.code}</Text>
-          <Badge label={statusLabel[status]} tone={statusTone[status]} />
+        accessibilityRole="button"
+        accessibilityLabel={`Order ${o.code}, ${statusLabel[status]}`}
+      >
+        <View style={styles.between}>
+          <Text style={styles.code}>Order · {o.code}</Text>
+          <View style={[styles.dot, { backgroundColor: dot }]} />
         </View>
-        <Text variant="bodyStrong">{o.medicationName} · {o.packs} pack{o.packs > 1 ? 's' : ''}</Text>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text variant="small">{o.method === 'delivery' ? 'Delivery' : 'Pick up'} · Requested {mediumDate(new Date(o.createdAt))}</Text>
-          <Text variant="smallStrong" color={colors.accent}>View details</Text>
-        </View>
-      </Card>
+        <Text style={styles.name}>
+          {o.medicationName} · {o.packs} pack{o.packs > 1 ? 's' : ''}
+        </Text>
+        <Text style={styles.code}>
+          {o.method === 'pickup' ? 'Pick up · ' : ''}Requested · {mediumDate(new Date(o.createdAt))}
+        </Text>
+        <Text style={styles.view}>View details</Text>
+      </Pressable>
     );
   };
 
   return (
     <Screen bottomInset={TAB_BAR_SPACE}>
-      <Text variant="title" style={{ marginBottom: 4 }}>Refill requests and Delivery status</Text>
-      <Text variant="body" style={{ marginBottom: 20 }}>Track your refills from request to your door.</Text>
-
-      {low ? (
-        <Button title="Request a refill" onPress={() => router.push({ pathname: '/refill/[medId]', params: { medId: low.id } })} style={{ marginBottom: 24 }} />
-      ) : null}
+      <Pressable onPress={() => router.navigate('/home')} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+        <Ionicons name="chevron-back" size={10} color={colors.primary} />
+        <Text style={styles.backText}>Back</Text>
+      </Pressable>
+      <Text style={styles.title}>Refill requests and Delivery status</Text>
 
       {orders.length === 0 ? (
         <View style={{ alignItems: 'center', gap: 8, marginTop: 40 }}>
@@ -59,22 +71,38 @@ export default function Delivery() {
           <Text variant="body" center>
             {medications.length ? 'Request a refill and choose delivery or pick up.' : 'Add your medicines first, then request refills here.'}
           </Text>
-          {!medications.length ? <Button title="Add a medicine" onPress={() => router.push('/medications/add')} style={{ alignSelf: 'stretch', marginTop: 12 }} /> : null}
         </View>
       ) : null}
 
-      {open.length ? (
-        <View style={{ gap: 12, marginBottom: 24 }}>
-          <Text variant="heading" style={{ fontSize: 16 }}>Pending Delivery</Text>
-          {open.map((o, i) => <OrderCard key={o.id} o={o} highlight={i === 0} />)}
-        </View>
-      ) : null}
-      {past.length ? (
-        <View style={{ gap: 12 }}>
-          <Text variant="heading" style={{ fontSize: 16 }}>Past orders</Text>
-          {past.map((o) => <OrderCard key={o.id} o={o} />)}
-        </View>
-      ) : null}
+      {groups.map((g) => {
+        const list = sorted.filter((o) => g.statuses.includes(liveStatus(o, backend, now)));
+        if (!list.length) return null;
+        return (
+          <View key={g.title}>
+            <Text style={styles.section}>{g.title}</Text>
+            <View style={{ gap: 16 }}>
+              {list.map((o) => (
+                <OrderCard key={o.id} o={o} dot={g.dot} />
+              ))}
+            </View>
+          </View>
+        );
+      })}
+
+      <Button title="Request a refill" onPress={requestRefill} style={{ marginTop: 32 }} />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 8, minHeight: 24, alignSelf: 'flex-start' },
+  backText: { fontFamily: fonts.semibold, fontSize: 10, color: colors.primary },
+  title: { fontFamily: fonts.semibold, fontSize: 21, lineHeight: 28, color: ink, marginTop: 4 },
+  section: { fontFamily: fonts.semibold, fontSize: 13, color: ink, marginTop: 20, marginBottom: 14 },
+  card: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: '#E3EBEC', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 16 },
+  code: { fontFamily: fonts.regular, fontSize: 10, color: grey },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  name: { fontFamily: fonts.bold, fontSize: 13, color: ink, marginTop: 6, marginBottom: 6 },
+  view: { fontFamily: fonts.semibold, fontSize: 10, color: colors.primary, marginTop: 18 },
+});

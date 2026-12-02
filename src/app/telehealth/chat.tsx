@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { ChatView } from '@/components/ChatView';
 import { doctors } from '@/data/catalog';
@@ -44,12 +44,16 @@ export default function ConfidentialMessaging() {
       subtitle={doctor.online ? 'Online' : 'Usually replies within a day'}
       avatar={<Image source={doctor.photo} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primarySoft }} />}
       right={
-        <Pressable onPress={() => router.push({ pathname: '/telehealth/call', params: { doctor: doctor.id } })} accessibilityLabel={`Video call ${doctor.name}`} hitSlop={8}>
-          <Ionicons name="videocam-outline" size={24} color={colors.primary} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 18 }}>
+          <Pressable onPress={() => router.push({ pathname: '/telehealth/call', params: { doctor: doctor.id } })} accessibilityLabel={`Video call ${doctor.name}`} hitSlop={8}>
+            <Ionicons name="videocam-outline" size={22} color={colors.text} />
+          </Pressable>
+          <Pressable onPress={() => router.push({ pathname: '/telehealth/call', params: { doctor: doctor.id, audio: '1' } })} accessibilityLabel={`Call ${doctor.name}`} hitSlop={8}>
+            <Ionicons name="call-outline" size={20} color={colors.text} />
+          </Pressable>
+        </View>
       }
-      notice="Messages are private between you and your care team."
-      messages={thread.map((m) => ({ id: m.id, mine: m.author === 'me', text: m.text, at: m.at }))}
+      messages={thread.map((m) => ({ id: m.id, mine: m.author === 'me', author: m.author === 'me' ? undefined : doctor.name, text: m.text, at: m.at }))}
       onSend={send}
       placeholder="Type a private message…"
       typing={typing ? doctor.name : undefined}

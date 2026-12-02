@@ -1,5 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,6 +18,8 @@ const icons: Record<string, { label: string; render: (color: string) => React.Re
 /** Floating pill navigation bar from the design. */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  // The telehealth dashboard has its own bottom bar in the design.
+  if (state.routes[state.index]?.name === 'telehealth') return null;
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 12) + 4 }]}>
       <View style={styles.bar} accessibilityRole="tablist">
@@ -33,6 +36,31 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               onPress={() => {
                 if (!focused) navigateToTab(route.key);
               }}
+              style={[styles.item, focused && styles.active]}>
+              {meta.render(focused ? colors.white : colors.textMuted)}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** The same floating bar for screens outside the tabs (for example Medications), so the design's nav stays visible. */
+export function FloatingNav({ active }: { active?: keyof typeof icons }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 12) + 4 }]}>
+      <View style={styles.bar} accessibilityRole="tablist">
+        {Object.entries(icons).map(([name, meta]) => {
+          const focused = name === active;
+          return (
+            <Pressable
+              key={name}
+              accessibilityRole="tab"
+              accessibilityLabel={meta.label}
+              accessibilityState={{ selected: focused }}
+              onPress={() => router.navigate(`/(tabs)/${name}` as never)}
               style={[styles.item, focused && styles.active]}>
               {meta.render(focused ? colors.white : colors.textMuted)}
             </Pressable>

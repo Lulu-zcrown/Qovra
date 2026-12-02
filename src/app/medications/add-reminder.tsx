@@ -1,17 +1,16 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
-import { Badge, Card } from '@/components/Card';
-import { Header, Screen } from '@/components/Screen';
+import { Screen } from '@/components/Screen';
 import { Text } from '@/components/Text';
 import { formatTime, relativeDay } from '@/lib/dates';
 import { dosesForDay, needsRefill } from '@/lib/meds';
 import { useStore } from '@/lib/store';
 import type { Medication } from '@/lib/types';
-import { colors, radius } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 
 function nextFor(med: Medication) {
   const now = new Date();
@@ -28,67 +27,148 @@ function nextFor(med: Medication) {
   return '—';
 }
 
+/** The large rounded switch from the design. */
+function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <Pressable
+      onPress={() => onChange(!value)}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value }}
+      hitSlop={6}
+      style={[styles.track, { backgroundColor: value ? colors.accent : '#C9D7D9', alignItems: value ? 'flex-end' : 'flex-start' }]}
+    >
+      <View style={styles.knob} />
+    </Pressable>
+  );
+}
+
+const PillIcon = () => (
+  <View style={styles.pill}>
+    <MaterialCommunityIcons name="pill" size={22} color="#475569" />
+  </View>
+);
+
+// Matches the "ADD REMINDER" frame.
 export default function AddReminder() {
   const { medications, upsert } = useStore();
-  const [tab, setTab] = useState<'past' | 'new'>('past');
+  const [showPast, setShowPast] = useState(true);
 
   return (
     <Screen>
-      <Header title="Add reminder" />
-      <View style={styles.segment}>
-        {(
-          [
-            ['past', 'From Past Medicines'],
-            ['new', 'Add New Medicines'],
-          ] as const
-        ).map(([k, label]) => (
-          <Pressable
-            key={k}
-            onPress={() => (k === 'new' ? router.push('/medications/add') : setTab(k))}
-            style={[styles.segItem, tab === k && styles.segActive]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === k }}>
-            <Text variant="label" color={tab === k ? colors.white : colors.textMuted}>{label}</Text>
-          </Pressable>
-        ))}
+      <Pressable
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/medications'))}
+        accessibilityRole="button"
+        style={{ alignSelf: 'flex-start', marginTop: 8 }}
+      >
+        <Text style={styles.back}>‹ Back</Text>
+      </Pressable>
+      <Text style={styles.title}>Add reminder</Text>
+
+      <View style={styles.option}>
+        <Text style={styles.optionText}>From Past Medicines</Text>
+        <Toggle value={showPast} onChange={setShowPast} label="From Past Medicines" />
+      </View>
+      <View style={[styles.option, { marginTop: 12 }]}>
+        <Text style={styles.optionText}>Add New Medicines</Text>
+        <Toggle value={false} onChange={() => router.push('/medications/add')} label="Add New Medicines" />
       </View>
 
       {medications.length === 0 ? (
-        <View style={{ alignItems: 'center', gap: 8, marginTop: 60 }}>
+        <View style={{ alignItems: 'center', gap: 8, marginTop: 50 }}>
           <Ionicons name="alarm-outline" size={40} color={colors.textSubtle} />
           <Text variant="heading">No medicines yet</Text>
-          <Text variant="body" center>Add a medicine to set up its reminder.</Text>
+          <Text variant="body" center>
+            Add a medicine to set up its reminder.
+          </Text>
           <Button title="Add New Medicines" onPress={() => router.push('/medications/add')} style={{ alignSelf: 'stretch', marginTop: 12 }} />
         </View>
-      ) : (
-        <View style={{ gap: 12, marginTop: 20 }}>
+      ) : showPast ? (
+        <View style={{ marginTop: 14 }}>
           {medications.map((m) => (
-            <Card key={m.id} style={{ gap: 10 }} onPress={() => router.push({ pathname: '/medications/add', params: { id: m.id } })} accessibilityLabel={`Edit ${m.name} reminder`}>
-              <View style={styles.row}>
-                <Text variant="label" color={colors.accent}>{m.active ? nextFor(m) : 'Paused'}</Text>
-                <Switch
-                  value={m.active}
-                  onValueChange={(v) => upsert('medications', { ...m, active: v })}
-                  trackColor={{ true: colors.accent, false: colors.border }}
-                  accessibilityLabel={`${m.name} reminders`}
-                />
+            <View key={m.id}>
+              <View style={styles.when}>
+                <Text style={{ fontSize: 20 }}>⏰</Text>
+                <Text style={styles.whenText}>{m.active ? nextFor(m) : 'Paused'}</Text>
               </View>
-              <Text variant="heading">{m.name} <Text variant="small">{m.dose}</Text></Text>
-              <View style={styles.row}>
-                <Text variant="small">{m.timing} · {m.quantity} {m.unit}{m.quantity > 1 ? 's' : ''} · {m.times.map(formatTime).join(', ')}</Text>
+              <View style={styles.card}>
+                <Pressable
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
+                  onPress={() => router.push({ pathname: '/medications/add', params: { id: m.id } })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${m.name} reminder`}
+                >
+                  <PillIcon />
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={styles.name}>{m.name}</Text>
+                    <Text style={styles.meta}>{m.dose}</Text>
+                    {m.timing ? <Text style={styles.meta}>{m.timing}</Text> : null}
+                  </View>
+                </Pressable>
+                <View style={{ alignItems: 'flex-end', gap: 8 }}>
+                  <View style={styles.chip}>
+                    <Text style={styles.chipText}>
+                      {m.quantity} {cap(m.unit)}
+                      {m.quantity > 1 ? 's' : ''}
+                    </Text>
+                  </View>
+                  {needsRefill(m) ? <Text style={styles.refill}>Refill needed soon!!!</Text> : null}
+                  <Toggle value={m.active} onChange={(v) => upsert('medications', { ...m, active: v })} label={`${m.name} reminders`} />
+                </View>
               </View>
-              {needsRefill(m) ? <Badge label="Refill needed soon!" tone="danger" /> : null}
-            </Card>
+            </View>
           ))}
         </View>
-      )}
+      ) : null}
     </Screen>
   );
 }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const styles = StyleSheet.create({
-  segment: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 4 },
-  segItem: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segActive: { backgroundColor: colors.primary },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  back: { fontFamily: fonts.medium, fontSize: 12, color: colors.primary },
+  title: { fontFamily: fonts.semibold, fontSize: 24, color: '#16363D', marginTop: 6, marginBottom: 28 },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    height: 56,
+    paddingLeft: 16,
+    paddingRight: 15,
+  },
+  optionText: { fontFamily: fonts.medium, fontSize: 13.5, color: '#16363D' },
+  track: { width: 61, height: 30, borderRadius: 15, padding: 3, justifyContent: 'center' },
+  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white },
+  when: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingLeft: 20, height: 52, marginTop: 4 },
+  whenText: { fontFamily: fonts.regular, fontSize: 12, color: '#61777D' },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    paddingHorizontal: 15,
+    paddingVertical: 24,
+  },
+  pill: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#DDE7E8',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  name: { fontFamily: fonts.medium, fontSize: 14, color: '#16363D' },
+  meta: { fontFamily: fonts.regular, fontSize: 11.5, color: '#61777D', marginTop: 4 },
+  chip: { width: 128, height: 26, borderRadius: 8, backgroundColor: '#E8F4F5', alignItems: 'center', justifyContent: 'center' },
+  chipText: { fontFamily: fonts.regular, fontSize: 11.5, color: colors.primary },
+  refill: { fontFamily: fonts.regular, fontSize: 11, color: '#61777D', marginTop: -2 },
 });

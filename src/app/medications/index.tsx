@@ -1,37 +1,31 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/Button';
-import { Badge, Card } from '@/components/Card';
-import { Header, Screen } from '@/components/Screen';
+import { Screen } from '@/components/Screen';
+import { FloatingNav } from '@/components/TabBar';
 import { Text } from '@/components/Text';
-import { dayKey, formatTime, hoursUntil, monthTitle, partOfDay, shortDay, weekOf } from '@/lib/dates';
-import { dayState, dosesForDay, findLog, monthProgress, needsRefill, nextDose, ScheduledDose } from '@/lib/meds';
+import { dayKey, formatTime, monthTitle, shortDay, weekOf } from '@/lib/dates';
+import { dosesForDay, findLog, monthProgress, needsRefill, ScheduledDose } from '@/lib/meds';
 import { uuid } from '@/lib/secure';
 import { useStore } from '@/lib/store';
 import type { DoseStatus } from '@/lib/types';
-import { colors, radius } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 
-const PARTS = ['Morning', 'Afternoon', 'Evening'] as const;
-
+// Matches the "Medications" frame: month title with a bell, a monthly progress card and a timeline of doses.
 export default function Medications() {
-  const { medications, doses, upsert, remove } = useStore();
+  const { medications, doses, orders, appointments, upsert, remove } = useStore();
   const [selected, setSelected] = useState(new Date());
-  const [part, setPart] = useState<(typeof PARTS)[number]>(partOfDay(`${new Date().getHours()}:00`));
   const today = dayKey(new Date());
-  const isToday = dayKey(selected) === today;
   const week = weekOf(selected);
   const progress = monthProgress(medications, doses, selected);
   const scheduled = useMemo(() => dosesForDay(medications, selected), [medications, selected]);
-  const next = nextDose(medications, doses);
-
-  // "Current medication": today's earliest dose that hasn't been answered yet, else the latest one logged.
-  const current: ScheduledDose | undefined = isToday
-    ? scheduled.find((s) => !findLog(doses, s.med.id, s.date, s.time)) ?? scheduled[scheduled.length - 1]
-    : undefined;
-  const currentLog = current ? findLog(doses, current.med.id, current.date, current.time) : undefined;
+  const unread =
+    medications.filter(needsRefill).length +
+    orders.filter((o) => ['approved', 'in_transit', 'arrived', 'ready'].includes(o.status)).length +
+    appointments.filter((a) => a.status === 'booked' && new Date(a.at) > new Date()).length;
 
   const mark = async (s: ScheduledDose, status: DoseStatus) => {
     const existing = findLog(doses, s.med.id, s.date, s.time);
@@ -48,182 +42,236 @@ export default function Medications() {
     if (existing.status === 'taken') await upsert('medications', { ...s.med, remaining: s.med.remaining + s.med.quantity });
   };
 
-  const list = scheduled.filter((s) => partOfDay(s.time) === part);
+  // The design shows four timeline stops even when the day has fewer doses.
+  const stops = Math.max(4, scheduled.length + 1);
 
   return (
-    <Screen>
-      <Header title="Medications" right={
-        <Pressable onPress={() => router.push('/medications/add-reminder')} accessibilityLabel="Add reminder" hitSlop={8}>
-          <Ionicons name="add-circle-outline" size={26} color={colors.primary} />
-        </Pressable>
-      } />
-
-      <Card style={{ gap: 14 }}>
-        <View style={styles.rowBetween}>
-          <Text variant="label">{monthTitle(selected)}</Text>
-          <Text variant="small">Monthly progress</Text>
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
+      <Screen background={colors.white} padded={false} bottomInset={90}>
+        <View style={styles.top}>
+          <Text style={styles.month}>{monthTitle(selected)}</Text>
+          <Pressable onPress={() => router.push('/notifications')} style={styles.bell} accessibilityLabel="Notifications">
+            <Ionicons name="notifications-outline" size={22} color={colors.slate} />
+            {unread ? <View style={styles.bellDot} /> : null}
+          </Pressable>
         </View>
-        <View style={styles.week}>
-          {week.map((d) => {
-            const k = dayKey(d);
-            const active = k === dayKey(selected);
-            const state = dayState(medications, doses, d);
+        {unread ? (
+          <View style={styles.tipWrap} pointerEvents="none">
+            <View style={styles.tipArrow} />
+            <View style={styles.tip}>
+              <Text style={styles.tipText}>
+                {unread} New Notification{unread > 1 ? 's' : ''}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.progressCard}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Monthly progress</Text>
+            <Pressable onPress={() => router.push('/medications/add-reminder')} style={styles.chev} accessibilityLabel="Reminders">
+              <Ionicons name="chevron-forward" size={18} color={colors.slate} />
+            </Pressable>
+          </View>
+          <View style={styles.week}>
+            {week.map((d) => {
+              const k = dayKey(d);
+              const active = k === dayKey(selected);
+              return (
+                <Pressable
+                  key={k}
+                  onPress={() => setSelected(d)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={d.toDateString()}
+                  style={[styles.day, active && styles.dayActive]}
+                >
+                  <Text style={[styles.dayName, active && { color: colors.accent }]}>{shortDay(d)}</Text>
+                  <Text style={[styles.dayNum, active && { color: colors.accent }]}>{d.getDate()}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.track}>
+            <View style={[styles.fill, { width: `${(progress.completed / Math.max(1, progress.total)) * 100}%` }]} />
+          </View>
+          <Text style={styles.count}>
+            {progress.completed} of {progress.total} completed
+          </Text>
+        </View>
+
+        <View style={styles.timeline}>
+          <View style={styles.line} />
+          {Array.from({ length: stops }).map((_, i) => {
+            const s = scheduled[i];
+            const log = s ? findLog(doses, s.med.id, s.date, s.time) : undefined;
+            const future = s ? s.date > today : false;
             return (
-              <Pressable
-                key={k}
-                onPress={() => setSelected(d)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={d.toDateString()}
-                style={[styles.day, active && styles.dayActive]}>
-                <Text style={styles.dayName} color={active ? colors.white : colors.textMuted}>{shortDay(d)}</Text>
-                <Text variant="label" color={active ? colors.white : colors.text}>{d.getDate()}</Text>
-                <View
-                  style={[
-                    styles.dayDot,
-                    state === 'done' && { backgroundColor: colors.success },
-                    state === 'partial' && { backgroundColor: colors.warning },
-                    state === 'missed' && { backgroundColor: colors.danger },
-                    active && state === 'none' && { backgroundColor: 'transparent' },
-                  ]}
-                />
-              </Pressable>
+              <View key={i} style={styles.stop}>
+                <View style={styles.node} />
+                {s ? (
+                  <View style={styles.dose}>
+                    <Text style={styles.time}>{formatTime(s.time).replace(' ', '')}</Text>
+                    <View style={styles.doseRow}>
+                      <View style={styles.pill}>
+                        <View>
+                          <MaterialCommunityIcons name="pill" size={24} color="#475569" />
+                        </View>
+                      </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Pressable
+                          onPress={() => router.push({ pathname: '/medications/add', params: { id: s.med.id } })}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Edit ${s.med.name}, ${formatTime(s.time)}`}
+                          style={{ gap: 4 }}
+                        >
+                          <Text style={styles.name}>{s.med.name}</Text>
+                          <Text style={styles.meta}>
+                            • {s.med.dose}
+                            {'   '}• {s.med.quantity} {cap(s.med.unit)}
+                            {s.med.quantity > 1 ? 's' : ''}
+                            {'   '}• {s.med.timing}
+                          </Text>
+                        </Pressable>
+                        {log ? (
+                          <Pressable onPress={() => undo(s)} style={styles.status} accessibilityLabel={`${log.status}. Tap to undo`}>
+                            <Ionicons
+                              name={log.status === 'taken' ? 'checkmark-circle' : 'close-circle'}
+                              size={18}
+                              color={log.status === 'taken' ? '#16A34A' : '#EF4444'}
+                            />
+                            <Text style={[styles.statusText, { color: log.status === 'taken' ? '#16A34A' : '#EF4444' }]}>
+                              {log.status === 'taken' ? 'Taken' : 'Skipped'}
+                            </Text>
+                          </Pressable>
+                        ) : !future ? (
+                          <View style={[styles.status, { gap: 16 }]}>
+                            <Pressable onPress={() => mark(s, 'taken')} accessibilityLabel={`Mark ${s.med.name} taken`} style={styles.status}>
+                              <Ionicons name="checkmark-circle-outline" size={18} color="#16A34A" />
+                              <Text style={[styles.statusText, { color: '#16A34A' }]}>Taken</Text>
+                            </Pressable>
+                            <Pressable onPress={() => mark(s, 'skipped')} accessibilityLabel={`Skip ${s.med.name}`} style={styles.status}>
+                              <Ionicons name="close-circle-outline" size={18} color="#EF4444" />
+                              <Text style={[styles.statusText, { color: '#EF4444' }]}>Skip</Text>
+                            </Pressable>
+                          </View>
+                        ) : (
+                          <Text style={[styles.meta, { marginTop: 4 }]}>Upcoming</Text>
+                        )}
+                        {needsRefill(s.med) ? (
+                          <Pressable
+                            onPress={() => router.push({ pathname: '/refill/[medId]', params: { medId: s.med.id } })}
+                            accessibilityLabel="Request a refill"
+                          >
+                            <Text style={styles.refill}>(Refill needed soon!)</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
             );
           })}
         </View>
-        <View style={{ gap: 6 }}>
-          <View style={styles.track}>
-            <View style={[styles.fill, { width: `${(progress.completed / progress.total) * 100}%` }]} />
-          </View>
-          <Text variant="small">{progress.completed} of {progress.total} completed</Text>
-        </View>
-      </Card>
 
-      {medications.length === 0 ? (
-        <Card style={{ alignItems: 'center', gap: 10, marginTop: 20, paddingVertical: 28 }}>
-          <Ionicons name="medkit-outline" size={36} color={colors.primary} />
-          <Text variant="heading">No medications yet</Text>
-          <Text variant="body" center>Add your medicine and Qovra will remind you when it’s time.</Text>
-          <Button title="Add new medications" onPress={() => router.push('/medications/add')} style={{ alignSelf: 'stretch', marginTop: 8 }} />
-        </Card>
-      ) : null}
-
-      {current ? (
-        <View style={{ marginTop: 24 }}>
-          <Text variant="heading" style={{ fontSize: 16, marginBottom: 12 }}>Current medication</Text>
-          <Card style={{ gap: 12 }}>
-            <View style={styles.rowBetween}>
-              <Badge
-                label={currentLog ? (currentLog.status === 'taken' ? 'Taken' : 'Skipped') : 'Active'}
-                tone={currentLog?.status === 'taken' ? 'success' : currentLog?.status === 'skipped' ? 'warning' : 'info'}
-              />
-              <Text variant="small">{formatTime(current.time)}</Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={styles.pill}>
-                <Ionicons name="medical" size={22} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text variant="heading">{current.med.name}</Text>
-                <Text variant="small">{current.med.dose} · {current.med.quantity} {current.med.unit}{current.med.quantity > 1 ? 's' : ''} · {current.med.timing}</Text>
-              </View>
-            </View>
-            {current.med.instructions ? <Text variant="body">{current.med.instructions}</Text> : null}
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              {currentLog ? (
-                <Button title="Undo" variant="outline" compact style={{ flex: 1 }} onPress={() => undo(current)} />
-              ) : (
-                <Button title="Skip" variant="outline" compact style={{ flex: 1 }} onPress={() => mark(current, 'skipped')} />
-              )}
-              {currentLog?.status !== 'taken' ? (
-                <Button title="Taken" compact style={{ flex: 1 }} onPress={() => mark(current, 'taken')} />
-              ) : null}
-            </View>
-          </Card>
-        </View>
-      ) : null}
-
-      {medications.length > 0 ? (
-        <View style={{ marginTop: 24 }}>
-          <View style={[styles.rowBetween, { marginBottom: 12 }]}>
-            <Text variant="heading" style={{ fontSize: 16 }}>{isToday ? 'Upcoming medications' : `Doses on ${selected.toDateString().slice(0, 10)}`}</Text>
-            {next && isToday ? <Text variant="small" color={colors.accent}>Next in {hoursUntil(next.at)}</Text> : null}
-          </View>
-          <View style={styles.parts}>
-            {PARTS.map((p) => (
-              <Pressable key={p} onPress={() => setPart(p)} style={[styles.partTab, part === p && styles.partActive]} accessibilityRole="tab" accessibilityState={{ selected: part === p }}>
-                <Text variant="label" color={part === p ? colors.white : colors.textMuted}>{p}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={{ gap: 12, marginTop: 12 }}>
-            {list.length === 0 ? (
-              <Text variant="body" center style={{ paddingVertical: 16 }}>Nothing scheduled for the {part.toLowerCase()}.</Text>
-            ) : (
-              list.map((s) => {
-                const log = findLog(doses, s.med.id, s.date, s.time);
-                const future = s.date > today;
-                return (
-                  <Card key={`${s.med.id}-${s.time}`} style={styles.doseRow} onPress={() => router.push({ pathname: '/medications/add', params: { id: s.med.id } })} accessibilityLabel={`${s.med.name} at ${formatTime(s.time)}`}>
-                    <Text variant="label" style={{ width: 70 }}>{formatTime(s.time)}</Text>
-                    <View style={{ flex: 1, gap: 4 }}>
-                      <Text variant="bodyStrong">{s.med.name} <Text variant="small">{s.med.dose}</Text></Text>
-                      <Text variant="small">{s.med.quantity} {s.med.unit}{s.med.quantity > 1 ? 's' : ''} · {s.med.timing}</Text>
-                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                        {log ? <Badge label={log.status === 'taken' ? 'Taken' : 'Skipped'} tone={log.status === 'taken' ? 'success' : 'warning'} /> : null}
-                        {needsRefill(s.med) ? <Badge label="Refill soon" tone="danger" /> : null}
-                      </View>
-                    </View>
-                    {!log && !future ? (
-                      <Pressable onPress={() => mark(s, 'taken')} accessibilityLabel={`Mark ${s.med.name} taken`} hitSlop={8}>
-                        <Ionicons name="checkmark-circle-outline" size={28} color={colors.primary} />
-                      </Pressable>
-                    ) : null}
-                  </Card>
-                );
-              })
-            )}
-          </View>
-          <Button title="Add new medications" variant="outline" onPress={() => router.push('/medications/add')} style={{ marginTop: 20 }} />
-        </View>
-      ) : null}
-
-      {medications.length > 0 ? (
-        <Card style={[styles.refill]} onPress={() => {
-          const low = medications.find(needsRefill) ?? medications[0];
-          router.push({ pathname: '/refill/[medId]', params: { medId: low.id } });
-        }} accessibilityLabel="Reminder to refill">
-          <View style={styles.pill}>
-            <Ionicons name="notifications-outline" size={20} color={colors.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text variant="label">Reminder to refill</Text>
-            <Text variant="small">
-              {medications.some(needsRefill)
-                ? `${medications.filter(needsRefill).map((m) => m.name).join(', ')} running low. Request a refill.`
-                : 'Get notified when a medication is running low.'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
-        </Card>
-      ) : null}
-    </Screen>
+        {medications.length === 0 ? (
+          <Text variant="body" center style={{ marginHorizontal: 24, marginTop: -150 }}>
+            No medications yet. Add your medicine and Qovra will remind you when it’s time.
+          </Text>
+        ) : null}
+        <Button title="Add new medications" variant="outline" onPress={() => router.push('/medications/add')} style={{ marginHorizontal: 24, marginTop: 8 }} />
+      </Screen>
+      <FloatingNav active="home" />
+    </View>
   );
 }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const styles = StyleSheet.create({
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 24, paddingRight: 23, marginTop: 30 },
+  month: { fontFamily: fonts.medium, fontSize: 17, color: colors.slate },
+  bell: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  bellDot: { position: 'absolute', top: 11, right: 13, width: 6, height: 6, borderRadius: 3, backgroundColor: '#EF4444' },
+  tipWrap: { position: 'absolute', right: 6, top: 104, alignItems: 'flex-end', zIndex: 2 },
+  tipArrow: { width: 10, height: 10, backgroundColor: colors.accent, transform: [{ rotate: '45deg' }], marginRight: 46, marginBottom: -5 },
+  tip: { backgroundColor: colors.accent, borderRadius: 10, paddingHorizontal: 12, height: 24, justifyContent: 'center' },
+  tipText: { fontFamily: fonts.medium, fontSize: 10, color: colors.white },
+  progressCard: {
+    marginHorizontal: 16,
+    marginTop: 30,
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 14,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  week: { flexDirection: 'row', justifyContent: 'space-between' },
-  day: { width: 42, paddingVertical: 8, borderRadius: radius.md, alignItems: 'center', gap: 4 },
-  dayActive: { backgroundColor: colors.primary },
-  dayName: { fontSize: 10, fontFamily: 'Inter_600SemiBold' },
-  dayDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.border },
-  track: { height: 6, borderRadius: 3, backgroundColor: colors.primarySoft, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3, backgroundColor: colors.accent },
-  pill: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  parts: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.lg, padding: 4, borderWidth: 1, borderColor: colors.border },
-  partTab: { flex: 1, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  partActive: { backgroundColor: colors.primary },
-  doseRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  refill: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 20 },
+  cardTitle: { fontFamily: fonts.semibold, fontSize: 17, color: colors.slate },
+  chev: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center', justifyContent: 'center' },
+  week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 },
+  day: {
+    width: 40,
+    height: 56,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  dayActive: { borderColor: colors.accent, backgroundColor: '#ECFEFF' },
+  dayName: { fontFamily: fonts.medium, fontSize: 11, color: '#64748B' },
+  dayNum: { fontFamily: fonts.semibold, fontSize: 16, color: colors.slate },
+  track: { height: 8, borderRadius: 4, backgroundColor: '#E2E8F0', overflow: 'hidden', marginTop: 14 },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent },
+  count: { fontFamily: fonts.regular, fontSize: 12, color: '#64748B', marginTop: 10 },
+  timeline: { marginTop: 28, paddingLeft: 24 },
+  line: { position: 'absolute', left: 28, top: 4, bottom: 0, width: 1, backgroundColor: '#CBD5E1' },
+  stop: { minHeight: 135, flexDirection: 'row' },
+  node: { width: 9, height: 9, borderRadius: 5, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: colors.white, marginTop: 0 },
+  dose: {
+    flex: 1,
+    marginLeft: 33,
+    marginRight: 24,
+    backgroundColor: colors.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    paddingTop: 10,
+    paddingBottom: 12,
+    paddingHorizontal: 22,
+    alignSelf: 'flex-start',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
+  },
+  time: { alignSelf: 'flex-end', fontFamily: fonts.medium, fontSize: 10, color: colors.slate },
+  doseRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 4 },
+  pill: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  name: { fontFamily: fonts.regular, fontSize: 10, color: colors.slate },
+  meta: { fontFamily: fonts.regular, fontSize: 10, color: '#94A3B8' },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  statusText: { fontFamily: fonts.regular, fontSize: 10 },
+  refill: { fontFamily: fonts.medium, fontSize: 10, color: colors.accent, marginTop: 2 },
 });

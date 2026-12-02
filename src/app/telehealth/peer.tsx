@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
+import { Image } from 'expo-image';
 import { View } from 'react-native';
 
 import { Bubble, ChatView } from '@/components/ChatView';
@@ -79,12 +80,14 @@ export default function PeerSupport() {
     <ChatView
       title={group.name}
       subtitle={`${group.members.join(', ')}, You`}
-      avatar={
-        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.mental, alignItems: 'center', justifyContent: 'center' }}>
-          <Ionicons name="people" size={20} color={colors.mentalText} />
+      avatar={<Image source={require('@/assets/images/design/peer-group.jpg')} style={{ width: 32, height: 32, borderRadius: 16 }} />}
+      right={
+        <View style={{ flexDirection: 'row', gap: 18 }}>
+          <Ionicons name="videocam-outline" size={22} color={colors.text} accessibilityLabel="Group video call (coming soon)" />
+          <Ionicons name="call-outline" size={20} color={colors.text} accessibilityLabel="Group call (coming soon)" />
         </View>
       }
-      notice={`You appear as ${alias}. Be kind, and keep personal details private.`}
+      group
       messages={bubbles}
       onSend={send}
       placeholder="Message the group…"
