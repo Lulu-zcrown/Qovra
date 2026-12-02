@@ -5,7 +5,7 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { Stack } from 'expo-router';
+import { router, Stack, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -17,6 +17,28 @@ import { colors } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+const PUBLIC = new Set(['(auth)', 'index', undefined]);
+
+/** Keeps every screen behind sign-in and the PIN lock, including deep links. */
+function useGuard(enabled: boolean) {
+  const { session, profile, pinSet, locked } = useStore();
+  const segments = useSegments();
+  const first = segments[0] as string | undefined;
+  useEffect(() => {
+    if (!enabled) return;
+    if (!session) {
+      if (!PUBLIC.has(first)) router.replace('/welcome');
+      return;
+    }
+    if (first === '(auth)' || first === 'onboarding' || first === 'unlock') return;
+    if (!profile?.onboarded || !pinSet) {
+      if (first !== 'index') router.replace('/');
+      return;
+    }
+    if (locked && first !== 'index') router.replace('/unlock');
+  }, [enabled, session, profile?.onboarded, pinSet, locked, first]);
+}
+
 function Navigator() {
   const { ready } = useStore();
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
@@ -24,6 +46,7 @@ function Navigator() {
   useEffect(() => {
     if (ready && fontsLoaded) SplashScreen.hideAsync().catch(() => {});
   }, [ready, fontsLoaded]);
+  useGuard(ready && fontsLoaded);
 
   if (!ready || !fontsLoaded) return null;
 

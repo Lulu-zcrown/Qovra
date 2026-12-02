@@ -10,7 +10,8 @@ import { useStore } from '@/lib/store';
 import { colors } from '@/theme/tokens';
 
 export default function CreatePin() {
-  const { setPin, updateProfile } = useStore();
+  const { setPin, updateProfile, pinSet, profile } = useStore();
+  const changing = pinSet && !!profile?.onboarded;
   const [pin, setPinValue] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string>();
@@ -19,14 +20,15 @@ export default function CreatePin() {
     if (pin.length !== 4) return setError('Enter a 4 digit PIN.');
     if (pin !== confirm) return setError('The PINs don’t match. Try again.');
     await setPin(pin);
-    router.replace('/');
+    if (changing) router.back();
+    else router.replace('/');
   };
 
   return (
     <Screen footer={<Button title="Confirm" onPress={submit} disabled={pin.length < 4 || confirm.length < 4} />}>
-      <Header onBack={() => updateProfile({ avatar: -1 }).then(() => router.replace('/'))} />
+      <Header onBack={changing ? undefined : () => updateProfile({ avatar: -1 }).then(() => router.replace('/'))} />
       <Text variant="title" style={{ fontSize: 24, marginTop: 24, marginBottom: 8 }}>
-        Create your PIN
+        {changing ? 'Change your PIN' : 'Create your PIN'}
       </Text>
       <Text variant="body" style={{ marginBottom: 32 }}>
         You’ll use this PIN to open Qovra, so your health information stays private.

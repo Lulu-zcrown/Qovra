@@ -41,7 +41,7 @@ export default function Home() {
           </Pressable>
         </View>
 
-        <LinearGradient colors={['#2CB5D3', '#0E7C93']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
+        <LinearGradient colors={['#0E7EBE', '#0891B2']} start={{ x: 0, y: 0.5 }} end={{ x: 0.6, y: 0.5 }} style={styles.hero}>
           <View style={styles.bubble} />
           <View style={{ flex: 1, gap: 10, zIndex: 1 }}>
             <Text style={styles.heroTitle}>Fast Prioritize Your Own Health</Text>
@@ -57,7 +57,7 @@ export default function Home() {
           <Image
             source={require('@/assets/images/design/home-hero-doctors.png')}
             style={styles.heroArt}
-            contentFit="contain"
+            contentFit="cover"
             contentPosition="bottom right"
             accessibilityLabel="Care team"
           />
@@ -124,10 +124,10 @@ const styles = StyleSheet.create({
   },
   dot: { position: 'absolute', top: 9, right: 10, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.danger },
   hero: { borderRadius: 24, padding: 20, minHeight: 190, flexDirection: 'row', overflow: 'hidden', ...shadow.floating },
-  bubble: { position: 'absolute', right: -40, top: -40, width: 160, height: 160, borderRadius: 80, backgroundColor: 'rgba(255,255,255,0.12)' },
+  bubble: { position: 'absolute', left: -30, top: -30, width: 140, height: 140, borderRadius: 70, backgroundColor: 'rgba(255,255,255,0.08)' },
   heroTitle: { fontFamily: 'Inter_700Bold', fontSize: 21, lineHeight: 27, color: colors.white },
   heroBtn: { backgroundColor: colors.white, borderRadius: 12, height: 40, paddingHorizontal: 20, alignSelf: 'flex-start', justifyContent: 'center', marginTop: 6 },
-  heroArt: { width: 150, height: 190, marginRight: -20, marginBottom: -20, alignSelf: 'flex-end' },
+  heroArt: { width: 148, height: 187, marginRight: -20, marginBottom: -20, marginLeft: -12, alignSelf: 'flex-end' },
   forum: {
     backgroundColor: colors.surface,
     borderRadius: 24,

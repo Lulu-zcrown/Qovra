@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ComponentRef, forwardRef, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -149,6 +150,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.text,
     paddingVertical: 14,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
   codeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 14 },
   codeBox: {

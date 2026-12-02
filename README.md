@@ -1,56 +1,82 @@
-# Welcome to your Expo app 👋
+# Qovra
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Qovra is a private support app for people living with HIV. It covers medication reminders, refills with
+delivery or pickup, telehealth (doctors, booking, chat, peer support, video calls) and mental health
+resources. It is built with Expo (React Native), so one codebase runs on iPhone and Android.
 
-## Get started
+## Try it on your phone
 
-1. Install dependencies
+1. Install [Node.js](https://nodejs.org) (the LTS version) on your computer.
+2. Install the **Expo Go** app on your phone from the App Store or Google Play.
+3. In this folder, run:
 
    ```bash
    npm install
-   ```
-
-2. Start the app
-
-   ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+4. Scan the QR code that appears with your phone's camera (iPhone) or the Expo Go app (Android).
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+You can also press `w` to open it in a web browser.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Local mode (no setup needed)
 
-## Get a fresh project
+If you don't add any keys, the app runs in **local mode**. Everything is saved only on that phone.
 
-When you're ready, run:
+- Sign up with any email and password. The verification code is always **1234**.
+- On the Account tab, tap **Add sample data for a demo** to fill the app with example medicines,
+  orders, an appointment and messages.
+- Refill orders move along by themselves so you can see the whole journey: approved after about
+  15 seconds, on the way after 40 seconds, and arrived after 90 seconds. Pickup orders are ready
+  after 30 seconds.
 
-```bash
-npm run reset-project
-```
+## Connecting a real backend (Supabase)
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Supabase stores accounts and data online so people can sign in on any phone.
 
-### Other setup steps
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor**, paste everything from `supabase/schema.sql`, and run it. It creates the tables
+   and privacy rules (each person can only ever see their own records). It is safe to run again.
+3. In **Authentication > Providers**, keep Email on and turn on **Anonymous sign-ins** (used by
+   "Continue anonymously").
+4. In **Authentication > Email Templates**, edit the "Magic Link" template so it includes
+   `{{ .Token }}`. That sends people a 6 digit code instead of a link.
+5. Copy `.env.example` to `.env` and fill in the two values from **Project Settings > API**.
+6. Restart `npx expo start`.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### How the pharmacy updates an order
 
-## Learn more
+Until there is a pharmacy dashboard, staff can open **Table Editor > orders** in Supabase and change the
+`status` column. The app updates the person's screen. The allowed values are `pending`, `approved`,
+`in_transit`, `arrived`, `delivered`, `ready` (pickup), `picked_up` and `cancelled`.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Privacy features
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- A 4 digit PIN locks the app, and it locks again after a minute in the background.
+- Reminders never show medicine names on the lock screen.
+- Every screen is behind sign-in and the PIN, including links that open the app directly.
+- People can use the app anonymously with an avatar instead of a photo.
 
-## Join the community
+## What still uses sample content
 
-Join our community of developers creating universal apps.
+These parts look and behave like the design but need a real service before launch:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- **Video calls** show your own camera only. A provider such as Daily or Agora is needed for real calls.
+- **Doctor replies** in chat are automatic examples. Real doctors need a staff app or dashboard.
+- **Rider location** on the tracking map is illustrated, not live GPS.
+- **Doctors, pharmacies and articles** come from `src/data/catalog.ts`.
+- **Google and Apple sign-in** and **scanning a medicine label** are not connected yet.
+
+## Publishing to the app stores
+
+Use [EAS Build](https://docs.expo.dev/build/introduction/) (`npx eas build`) to make the iPhone and
+Android builds, then submit them with `npx eas submit`. You'll need an Apple Developer account and a
+Google Play Developer account.
+
+## Where things are
+
+- `src/app/` holds the screens. The folder names match the app's sections.
+- `src/components/` holds shared pieces such as buttons, cards and the tab bar.
+- `src/theme/tokens.ts` holds colours, fonts and spacing taken from the Figma design.
+- `src/lib/store.tsx` handles sign-in and saving data, locally or in Supabase.
+- `supabase/schema.sql` is the database setup.

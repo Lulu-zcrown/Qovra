@@ -46,9 +46,10 @@ export function sampleData() {
   };
 
   const doses: DoseLog[] = [];
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 20; i++) {
     const d = dayKey(daysAgo(i));
     doses.push({ id: uuid(), medicationId: ibuprofen.id, date: d, time: '08:00', status: i === 3 ? 'skipped' : 'taken', at: iso(daysAgo(i)) });
+    if (i !== 9) doses.push({ id: uuid(), medicationId: ibuprofen.id, date: d, time: '20:00', status: 'taken', at: iso(daysAgo(i)) });
     doses.push({ id: uuid(), medicationId: panadol.id, date: d, time: '10:30', status: 'taken', at: iso(daysAgo(i)) });
   }
 

@@ -9,11 +9,11 @@ import { Text } from './Text';
 
 export function Stars({ rating, reviews }: { rating: number; reviews: number }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 1, flexWrap: 'nowrap' }}>
       {Array.from({ length: 5 }, (_, i) => (
-        <Ionicons key={i} name="star" size={9} color={i < Math.round(rating) ? '#F5B301' : colors.border} />
+        <Ionicons key={i} name="star" size={8} color={i < Math.round(rating) ? '#F5B301' : colors.border} />
       ))}
-      <Text style={{ fontSize: 8, color: colors.textMuted, marginLeft: 3 }}>
+      <Text style={{ fontSize: 8, color: colors.textMuted, marginLeft: 2 }} numberOfLines={1}>
         {rating.toFixed(1)} ({reviews})
       </Text>
     </View>
@@ -29,7 +29,7 @@ export function DoctorCard({ doctor }: { doctor: Doctor }) {
       <Image source={doctor.photo} style={styles.photo} contentFit="cover" />
       <View style={{ flex: 1, gap: 4 }}>
         <Text variant="bodyStrong" style={{ fontSize: 13 }}>{doctor.name}</Text>
-        <Text style={{ fontSize: 8, color: colors.textMuted }}>
+        <Text style={{ fontSize: 9, color: colors.textMuted }} numberOfLines={2}>
           {doctor.specialty}, {doctor.years} Y.E
         </Text>
         <Stars rating={doctor.rating} reviews={doctor.reviews} />
@@ -54,7 +54,7 @@ export function DoctorCard({ doctor }: { doctor: Doctor }) {
 
 const styles = StyleSheet.create({
   card: {
-    width: 170,
+    width: 186,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderTopWidth: 2,
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     gap: 8,
     ...shadow.card,
   },
-  photo: { width: 63, height: 85, borderRadius: 8 },
+  photo: { width: 58, height: 85, borderRadius: 8 },
   iconBtn: {
     width: 24,
     height: 24,
