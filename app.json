@@ -43,7 +43,14 @@
           "color": "#0C5963"
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Qovra uses your photos to read a medicine label.",
+          "cameraPermission": "Qovra uses your camera to read a medicine label."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

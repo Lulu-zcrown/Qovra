@@ -359,8 +359,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         latest.current.data = next;
         setData(next);
         await persistLocal(s.userId, latest.current.profile, next);
-        if (name === 'medications') scheduleMedication(item as Medication).catch(() => {});
-        if (name === 'appointments') {
+        const prefs = latest.current.profile?.notificationPrefs;
+        if (name === 'medications' && prefs?.medication !== false) scheduleMedication(item as Medication).catch(() => {});
+        if (name === 'appointments' && prefs?.appointment !== false) {
           const a = item as Appointment;
           (a.status === 'booked' ? scheduleAppointment(a) : cancelAppointment(a.id)).catch(() => {});
         }
