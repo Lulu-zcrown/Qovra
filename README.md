@@ -73,6 +73,10 @@ Use [EAS Build](https://docs.expo.dev/build/introduction/) (`npx eas build`) to 
 Android builds, then submit them with `npx eas submit`. You'll need an Apple Developer account and a
 Google Play Developer account.
 
+## Landing page
+
+The `website` folder holds the Qovra landing page. See `website/README.md`.
+
 ## Where things are
 
 - `src/app/` holds the screens. The folder names match the app's sections.
@@ -80,3 +84,4 @@ Google Play Developer account.
 - `src/theme/tokens.ts` holds colours, fonts and spacing taken from the Figma design.
 - `src/lib/store.tsx` handles sign-in and saving data, locally or in Supabase.
 - `supabase/schema.sql` is the database setup.
+- `website/` is the landing page.
