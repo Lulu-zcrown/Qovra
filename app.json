@@ -50,6 +50,14 @@
           "photosPermission": "Qovra uses your photos to read a medicine label.",
           "cameraPermission": "Qovra uses your camera to read a medicine label."
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Qovra uses your camera for video consultations.",
+          "microphonePermission": "Qovra uses your microphone for video consultations.",
+          "recordAudioAndroid": true
+        }
       ]
     ],
     "experiments": {

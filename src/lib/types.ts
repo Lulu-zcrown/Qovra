@@ -27,6 +27,7 @@ export type Profile = {
   onboarded: boolean;
   notificationPrefs: { medication: boolean; refill: boolean; appointment: boolean };
   provider?: CareProvider;
+  viralLoads?: { value: number; date: string }[];
   createdAt: string;
 };
 
