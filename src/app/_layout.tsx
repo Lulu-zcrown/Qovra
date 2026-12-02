@@ -9,6 +9,7 @@ import { router, Stack, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -61,13 +62,16 @@ function Navigator() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <StoreProvider>
-          <StatusBar style="dark" />
-          <Navigator />
-        </StoreProvider>
-      </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: Platform.OS === 'web' ? '#DDE7E8' : colors.background }}>
+      {/* On a computer browser, show the app in a phone-width column instead of stretching it. */}
+      <View style={Platform.OS === 'web' ? { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', overflow: 'hidden', backgroundColor: colors.background } : { flex: 1 }}>
+        <SafeAreaProvider>
+          <StoreProvider>
+            <StatusBar style="dark" />
+            <Navigator />
+          </StoreProvider>
+        </SafeAreaProvider>
+      </View>
     </GestureHandlerRootView>
   );
 }
