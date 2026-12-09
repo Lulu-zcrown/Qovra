@@ -14,6 +14,8 @@ The "Get a secure sign up link" form and the footer "Subscribe" box can save ema
 2. Open `config.js` and fill in `supabaseUrl` and `supabaseAnonKey` (Project Settings > API).
 3. See the emails in Supabase under Table Editor > signup_requests. Visitors can add their email but can never read the list.
 
+The whole site (this page plus the web app at /app) is built by `scripts/build-site.sh`, which Netlify runs automatically from `netlify.toml`. There, `appUrl` is set to `/app` so Sign Up and Download open the web app.
+
 When the app is in the stores, paste the store links into `appStoreUrl` and `playStoreUrl` in `config.js`.
 
 ## Images

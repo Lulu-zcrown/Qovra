@@ -9,7 +9,15 @@
     var apple = a.getAttribute('aria-label').indexOf('App Store') > -1;
     var url = apple ? cfg.appStoreUrl : cfg.playStoreUrl;
     if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; }
+    else if (cfg.appUrl) a.href = cfg.appUrl.replace(/\/$/, '') + '/';
   });
+
+  // Point Sign Up and Download buttons at the web app when there is one.
+  if (cfg.appUrl) {
+    document.querySelectorAll('[data-app]').forEach(function (a) {
+      a.href = cfg.appUrl.replace(/\/$/, '') + '/' + a.getAttribute('data-app');
+    });
+  }
 
   // Mobile menu
   var menuBtn = document.querySelector('.menu');
