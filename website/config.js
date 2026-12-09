@@ -6,4 +6,7 @@ window.QOVRA_CONFIG = {
   supabaseAnonKey: '',
   appStoreUrl: '',
   playStoreUrl: '',
+  // Where the Qovra web app lives (for example '/app'). When set, the Sign Up and
+  // Download buttons open the web app until the store links are filled in.
+  appUrl: '',
 };

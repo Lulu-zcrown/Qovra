@@ -1,0 +1,7 @@
+# Netlify settings: builds the landing page at / and the web app at /app.
+[build]
+  command = "bash scripts/build-site.sh"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
