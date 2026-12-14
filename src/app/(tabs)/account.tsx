@@ -200,7 +200,7 @@ export default function Account() {
         onClose={close}
         title="Log out?"
         body={
-          profile.anonymous
+          profile.anonymous && !profile.email
             ? 'This is an anonymous account. If you log out, you won’t be able to get back into it, and its data will be gone from this phone.'
             : 'Your reminders will stop on this phone until you sign in again.'
         }
