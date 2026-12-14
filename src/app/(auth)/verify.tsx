@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
@@ -12,8 +12,7 @@ import { useStore } from '@/lib/store';
 import { colors } from '@/theme/tokens';
 
 export default function Verify() {
-  const { via } = useLocalSearchParams<{ via?: string }>();
-  const { verifyCode, codeLength, backend } = useStore();
+  const { verifyCode, requestCode, codeLength, backend } = useStore();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string>();
   const [resent, setResent] = useState(false);
@@ -34,6 +33,13 @@ export default function Verify() {
     })();
   }, [code, codeLength, busy, verifyCode]);
 
+  const resend = async () => {
+    setError(undefined);
+    const res = await requestCode();
+    if (res.ok) setResent(true);
+    else setError(res.error);
+  };
+
   return (
     <Screen>
       <Header />
@@ -46,7 +52,7 @@ export default function Verify() {
       <View style={{ gap: 8, marginTop: 16, marginBottom: 32 }}>
         <Text variant="title" style={{ fontSize: 24 }}>Verification Code</Text>
         <Text variant="body">
-          We have sent your OTP verification code to your {via === 'email' ? 'email address' : 'mobile number'}.
+          We have sent your OTP verification code to your email address.
         </Text>
       </View>
       <CodeInput length={codeLength} value={code} onChange={(v) => { setCode(v); setError(undefined); }} autoFocus label="Verification code" />
@@ -57,7 +63,7 @@ export default function Verify() {
       ) : null}
       <View style={{ marginTop: 24, gap: 8, alignItems: 'center' }}>
         <Text variant="smallStrong">Didn’t receive a code?</Text>
-        <TextLink title="Resend code" onPress={() => setResent(true)} />
+        <TextLink title="Resend code" onPress={resend} />
       </View>
       <InfoSheet
         visible={resent}

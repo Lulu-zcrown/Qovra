@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { Bubble, ChatView } from '@/components/ChatView';
 import { supportGroups } from '@/data/catalog';
@@ -41,9 +41,14 @@ export default function PeerSupport() {
       .from('peer_messages')
       .select('*')
       .eq('group_id', group.id)
-      .order('created_at', { ascending: true })
+      // The newest 200, then turned round so the oldest of them is at the top.
+      .order('created_at', { ascending: false })
       .limit(200)
-      .then(({ data }) => active && data && setRemote(data as PeerRow[]));
+      .then(({ data }) => {
+        if (!active || !data) return;
+        const loaded = (data as PeerRow[]).reverse();
+        setRemote((r) => [...loaded, ...r.filter((x) => !loaded.some((y) => y.id === x.id))]);
+      });
     const channel = supabase
       .channel(`peer-${group.id}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'peer_messages', filter: `group_id=eq.${group.id}` }, (payload) => {
@@ -70,7 +75,11 @@ export default function PeerSupport() {
       const row = { id: uuid(), group_id: group.id, user_id: session.userId, alias, text };
       setRemote((r) => [...r, { ...row, created_at: new Date().toISOString() }]);
       const { error } = await supabase.from('peer_messages').insert(row);
-      if (error) console.warn('Message not sent', error.message);
+      if (error) {
+        setRemote((r) => r.filter((x) => x.id !== row.id));
+        Alert.alert('Message not sent', 'Check your connection and try again.');
+        return false;
+      }
       return;
     }
     await upsert('messages', { id: uuid(), thread: group.id, author: 'me', text, at: new Date().toISOString() });

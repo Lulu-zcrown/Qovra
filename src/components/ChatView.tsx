@@ -26,7 +26,8 @@ export function ChatView({
   subtitle?: string;
   avatar?: ReactNode;
   messages: Bubble[];
-  onSend: (text: string) => void;
+  /** Return false when the message could not be sent, so the person gets their text back. */
+  onSend: (text: string) => unknown;
   placeholder: string;
   right?: ReactNode;
   notice?: string;
@@ -43,11 +44,11 @@ export function ChatView({
     return () => clearTimeout(t);
   }, [messages.length, typing]);
 
-  const send = () => {
+  const send = async () => {
     const v = text.trim();
     if (!v) return;
-    onSend(v);
     setText('');
+    if ((await onSend(v)) === false) setText((now) => now || v);
   };
 
   let lastDay = '';

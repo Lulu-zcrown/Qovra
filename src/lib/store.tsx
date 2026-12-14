@@ -45,7 +45,8 @@ type Store = Collections & {
   signUp(input: { name: string; email: string; password: string; phone?: string }): Promise<AuthResult>;
   signIn(email: string, password: string): Promise<AuthResult>;
   signInAnonymously(): Promise<AuthResult>;
-  requestCode(target: { email?: string; phone?: string }): Promise<AuthResult>;
+  /** Sends a sign-in code. Leave out the target to send it to the same place again. */
+  requestCode(target?: { email?: string; phone?: string }): Promise<AuthResult>;
   verifyCode(code: string): Promise<AuthResult>;
   setNewPassword(password: string): Promise<AuthResult>;
   signOut(): Promise<void>;
@@ -268,7 +269,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: true };
       },
 
-      async requestCode(target) {
+      async requestCode(target = pending.current ?? undefined) {
+        if (!target) return fail('Enter your email again to get a code.');
         pending.current = target;
         if (supabase) {
           const { error } = target.email
