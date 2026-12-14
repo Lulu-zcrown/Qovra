@@ -49,13 +49,49 @@ alter table public.orders drop constraint if exists orders_status_check;
 alter table public.orders add constraint orders_status_check
   check (status in ('pending', 'approved', 'in_transit', 'arrived', 'delivered', 'ready', 'picked_up', 'cancelled'));
 
+-- People can only make the status changes their own screens offer: cancel a
+-- request that is still pending, and confirm that an order has reached them.
+-- Every other status comes from the pharmacy. Anything else keeps the old status.
+create or replace function public.guard_order_status() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if coalesce(auth.role(), '') not in ('authenticated', 'anon') then
+    return new; -- the pharmacy team, through the Table Editor or a server
+  end if;
+  if tg_op = 'INSERT' then
+    -- The app saves with "insert or update", so this also runs for orders that exist.
+    if not exists (select 1 from public.orders o where o.id = new.id) then
+      new.status := 'pending';
+    end if;
+  elsif new.status is distinct from old.status and (old.status, new.status) not in (
+    ('pending', 'cancelled'), ('arrived', 'delivered'), ('ready', 'picked_up')
+  ) then
+    new.status := old.status;
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_order_status on public.orders;
+create trigger guard_order_status before insert or update on public.orders
+  for each row execute function public.guard_order_status();
+
 alter table public.profiles enable row level security;
 drop policy if exists "own profile: select" on public.profiles;
 drop policy if exists "own profile: insert" on public.profiles;
 drop policy if exists "own profile: update" on public.profiles;
+drop policy if exists "own profile: delete" on public.profiles;
 create policy "own profile: select" on public.profiles for select to authenticated using (id = auth.uid());
 create policy "own profile: insert" on public.profiles for insert to authenticated with check (id = auth.uid());
 create policy "own profile: update" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+create policy "own profile: delete" on public.profiles for delete to authenticated using (id = auth.uid());
+
+-- No single record needs more than 32 KB. This stops one account from filling the database.
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles', 'medications', 'dose_logs', 'orders', 'appointments', 'messages', 'moods'] loop
+    execute format('alter table public.%1$I drop constraint if exists %1$s_data_size;', t);
+    execute format('alter table public.%1$I add constraint %1$s_data_size check (pg_column_size(data) <= 32768);', t);
+  end loop;
+end $$;
 
 -- Peer support group chat. Shared with every signed-in member, by alias only.
 create table if not exists public.peer_messages (
@@ -103,14 +139,17 @@ end $$;
 -- Website sign-up requests (landing page "Get a secure sign up link" form).
 -- Anyone may add their email; nobody can read the list through the API.
 -- View it in the Supabase Table Editor.
+-- The same email can appear more than once. A "this email is already here" reply
+-- would tell a stranger who is interested in an HIV service.
 -- ---------------------------------------------------------------------------
 create table if not exists public.signup_requests (
   id uuid primary key default gen_random_uuid(),
-  email text not null unique check (char_length(email) between 5 and 254 and email like '%_@_%._%'),
+  email text not null check (char_length(email) between 5 and 254 and email like '%_@_%._%'),
   role text check (char_length(role) <= 60),
   source text check (char_length(source) <= 30),
   created_at timestamptz not null default now()
 );
+alter table public.signup_requests drop constraint if exists signup_requests_email_key;
 alter table public.signup_requests enable row level security;
 drop policy if exists "Anyone can request a sign-up link" on public.signup_requests;
 create policy "Anyone can request a sign-up link" on public.signup_requests

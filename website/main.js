@@ -39,7 +39,7 @@
   var validEmail = function (v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v); };
 
   function save(table, row) {
-    if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) return Promise.resolve();
+    if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) return Promise.reject(new Error('not set up'));
     return fetch(cfg.supabaseUrl.replace(/\/$/, '') + '/rest/v1/' + table, {
       method: 'POST',
       headers: {
@@ -50,8 +50,7 @@
       },
       body: JSON.stringify(row),
     }).then(function (r) {
-      // 409 means this email already signed up, which is fine.
-      if (!r.ok && r.status !== 409) throw new Error('save failed');
+      if (!r.ok) throw new Error('save failed');
     });
   }
 
