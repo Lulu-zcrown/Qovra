@@ -1,6 +1,6 @@
 // Fill these in to save sign-up requests to your Supabase project
-// (Supabase dashboard > Project Settings > API). Leave them empty and the
-// form still works, but requests are not stored anywhere.
+// (Supabase dashboard > Project Settings > API). Until then the
+// form tells people that something went wrong, because nothing is saved.
 window.QOVRA_CONFIG = {
   supabaseUrl: '',
   supabaseAnonKey: '',
